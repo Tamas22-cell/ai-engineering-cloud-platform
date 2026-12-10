@@ -2,17 +2,18 @@
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 import json
+from typing import Any, Sequence
 
 from models.document import Document
 from models.document_chunk import DocumentChunk
 
 
 async def search_stored_documents(
-    db,
+    db: AsyncSession,
     user_id: str,
-    query_embedding: list[float],
+    query_embedding: Sequence[float],
     top_k: int = 5,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """Search only document chunks owned by the user."""
 
     if not 1 <= top_k <= 20:
