@@ -1,4 +1,5 @@
-﻿from datetime import datetime, timezone
+from datetime import datetime, timezone
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -18,6 +19,10 @@ router = APIRouter(prefix="/rag", tags=["RAG"])
 class RAGAskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     top_k: int = Field(default=5, ge=1, le=20)
+
+
+class PersistentRAGAskRequest(RAGAskRequest):
+    retrieval_mode: Literal["semantic", "hybrid"] = "semantic"
 
 
 async def _record_usage(db: AsyncSession, user_id: str, usage: dict | None) -> None:
@@ -48,7 +53,7 @@ async def _record_usage(db: AsyncSession, user_id: str, usage: dict | None) -> N
 
 @router.post("/ask")
 async def ask_document(
-    data: RAGAskRequest,
+    data: PersistentRAGAskRequest,
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -59,6 +64,7 @@ async def ask_document(
             user_id=str(user.id),
             question=data.question,
             top_k=data.top_k,
+            retrieval_mode=data.retrieval_mode,
         )
         await _record_usage(db, str(user.id), result.get("usage"))
         return result
