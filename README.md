@@ -124,6 +124,10 @@ The backend is a separate service and must be deployed/configured separately.
 - **FinOps / Vercel:** `VERCEL_ACCESS_TOKEN` was rotated in the Render `ai-engineering-api` environment and the redeployment succeeded on 2026-11-25. Retrying `Fetch Vercel costs` with the new token still returned “Vercel FOCUS billing is not available for this account or team.” The application is configured; FOCUS billing data is unavailable for the current Vercel account/team. Use the Vercel dashboard for invoices and actual charges.
 
 
+## Hybrid retrieval and reranking
+
+The authenticated `POST /rag/ask` endpoint accepts `retrieval_mode: "hybrid"` to combine semantic and lexical search. Optional local cross-encoder setup, model memory notes, and design details are in [the Hybrid RAG practice guide](docs/AI_DEVELOPER_HYBRID_RAG.md). The default remains semantic-only; the optional model is not enabled on the hosted service.
+
 ## RAG retrieval quality measurement
 
 The provider-backed benchmark embeds its built-in passages and questions using the
