@@ -45,6 +45,7 @@ export default function RagView({ onTelemetry, auth, setAuth }: { onTelemetry?: 
   const [file, setFile] = useState<File | null>(null);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [question, setQuestion] = useState('');
+  const [retrievalMode, setRetrievalMode] = useState<'multi-agent' | 'semantic' | 'hybrid'>('multi-agent');
   const [answer, setAnswer] = useState<AskResponse | null>(null);
   const [message, setMessage] = useState('Sign in on Agents or RAG to use private RAG.');
   const [busy, setBusy] = useState(false);
@@ -114,10 +115,15 @@ export default function RagView({ onTelemetry, auth, setAuth }: { onTelemetry?: 
 
   async function ask() {
     if (!question.trim()) { setMessage('Enter a question.'); return; }
-    const data = await request('/rag/multi-agent/ask', {
+    const isMultiAgent = retrievalMode === 'multi-agent';
+    const data = await request(isMultiAgent ? '/rag/multi-agent/ask' : '/rag/ask', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question: question.trim(), top_k: 5 }),
+      body: JSON.stringify({
+        question: question.trim(),
+        top_k: 5,
+        ...(!isMultiAgent ? { retrieval_mode: retrievalMode } : {}),
+      }),
     });
     setAnswer(data);
     onTelemetry?.(data);
@@ -165,6 +171,13 @@ export default function RagView({ onTelemetry, auth, setAuth }: { onTelemetry?: 
       <div className="rounded-xl border border-white/10 bg-white/5 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2"><label htmlFor="rag-question" className="font-semibold">Question about documents</label><span className="text-xs text-slate-400">{documents.length} personal documents</span></div>
         {!documents.length && auth && <p className="text-xs text-amber-200">Upload and index at least one PDF before asking.</p>}
+        <label htmlFor="rag-retrieval-mode" className="mt-3 block text-sm font-medium">Retrieval mode</label>
+        <select id="rag-retrieval-mode" value={retrievalMode} onChange={event => setRetrievalMode(event.target.value as 'multi-agent' | 'semantic' | 'hybrid')} className="mt-1 w-full rounded-lg border border-white/15 bg-[#101723] p-3 text-sm text-white">
+          <option value="multi-agent">Existing multi-agent RAG</option>
+          <option value="semantic">Semantic retrieval</option>
+          <option value="hybrid">Hybrid: semantic + keyword</option>
+        </select>
+        <p className="mt-1 text-xs text-slate-400">Hybrid optionally uses a locally configured cross-encoder reranker.</p>
         <textarea id="rag-question" value={question} maxLength={4000} onChange={e => setQuestion(e.target.value)}
           placeholder="What do the uploaded documents contain?" rows={3}
           className="mt-3 w-full rounded-lg border border-white/15 bg-[#101723] p-3 text-sm text-white" />
