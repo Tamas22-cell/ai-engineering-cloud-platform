@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from functools import lru_cache
 from typing import Literal, Protocol, Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,6 +31,7 @@ class AnswerProvider(Protocol):
         """Generate an answer grounded in the supplied search results."""
 
 
+@lru_cache(maxsize=1)
 def _configured_reranker() -> Reranker | None:
     model_name = os.getenv("RAG_RERANKER_MODEL", "").strip()
     return SentenceTransformerReranker(model_name) if model_name else None
