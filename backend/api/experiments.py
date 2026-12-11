@@ -227,3 +227,82 @@ async def promote_run_to_staging(
         "audit_logged": True,
         "artifact_deployed": False,
     }
+
+
+class AdapterEvaluationImport(BaseModel):
+    """External GPU evaluation report. Values are user-supplied, not attested."""
+    model_config = {"protected_namespaces": ()}
+
+    schema_version: int = Field(ge=1, le=1)
+    type: str = Field(pattern="^adapter_evaluation_record$")
+    base_model_id: str = Field(min_length=1, max_length=256)
+    training_dataset_id: str = Field(min_length=1, max_length=512)
+    evaluation_dataset_id: str = Field(min_length=1, max_length=512)
+    method: str = Field(pattern="^(lora|qlora)$")
+    evaluator_id: str = Field(min_length=1, max_length=160)
+    metrics: dict[str, float] = Field(min_length=1, max_length=32)
+    report_sha256: str = Field(pattern="^[0-9a-f]{64}$")
+    adapter_manifest_sha256: str = Field(pattern="^[0-9a-f]{64}$")
+    evaluation_performed_by_this_module: bool
+
+    @field_validator("metrics")
+    @classmethod
+    def validate_metrics(cls, values: dict[str, float]) -> dict[str, float]:
+        if any(not name or len(name) > 80 or not isfinite(value) for name, value in values.items()):
+            raise ValueError("Invalid metric name or value")
+        return values
+
+
+@router.post("/runs/{run_id}/adapter-evaluation", status_code=201)
+async def import_adapter_evaluation(
+    run_id: str,
+    data: AdapterEvaluationImport,
+    user=Depends(require_role("admin", "developer")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Record external adapter metrics against a running experiment run.
+
+    Does not verify external report authenticity or trigger model promotion.
+    """
+    rid = valid_id(run_id)
+    run = await db.get(MLExperimentRun, rid)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    if run.status != "running":
+        raise HTTPException(status_code=409, detail="Adapter evaluation import requires a running run")
+    if run.dataset_version != data.evaluation_dataset_id:
+        raise HTTPException(status_code=409, detail="Run dataset version must match evaluation dataset ID")
+    if data.training_dataset_id == data.evaluation_dataset_id:
+        raise HTTPException(status_code=422, detail="Training and evaluation dataset IDs must differ")
+    if not data.evaluation_performed_by_this_module:
+        raise HTTPException(status_code=422, detail="Report must originate from actual evaluation")
+    if not set(data.metrics).issubset({"exact_match", "sample_count"}):
+        raise HTTPException(status_code=422, detail="Only exact_match and sample_count metrics are accepted")
+    if "exact_match" not in data.metrics or not 0 <= data.metrics["exact_match"] <= 1:
+        raise HTTPException(status_code=422, detail="exact_match must be between zero and one")
+    if "sample_count" not in data.metrics or data.metrics["sample_count"] < 1 or not data.metrics["sample_count"].is_integer():
+        raise HTTPException(status_code=422, detail="sample_count must be a positive integer")
+    previous = run.hyperparameters or {}
+    if previous.get("adapter_evaluation_report_sha256"):
+        raise HTTPException(status_code=409, detail="This run already has an imported adapter evaluation")
+    run.hyperparameters = {
+        **previous,
+        "adapter_evaluation_report_sha256": data.report_sha256,
+        "adapter_manifest_sha256": data.adapter_manifest_sha256,
+        "adapter_base_model_id": data.base_model_id,
+        "adapter_method": data.method,
+        "adapter_evaluator_id": data.evaluator_id,
+        "adapter_training_dataset_id": data.training_dataset_id,
+        "adapter_metrics_unverified": True,
+    }
+    for name, value in data.metrics.items():
+        db.add(MLExperimentMetric(run_id=rid, name=name, value=value, step=0))
+    db.add(AuditLog(event_type=f"mlops.adapter_evaluation.imported:{rid}", user_id=str(user.id)))
+    await db.commit()
+    return {
+        "run_id": rid,
+        "report_sha256": data.report_sha256,
+        "recorded_metrics": sorted(data.metrics),
+        "external_report_verified": False,
+        "model_deployed": False,
+    }
