@@ -9,7 +9,8 @@ type MetricSummary = { metric_name: string; latest: number; average: number; del
 type ModelRun = { id: string; metric_name: string; metric_value: number; duration_ms: number }; 
 type CurrentUser = { email: string; role: string; is_active: boolean };
 type Model = { id: string; name: string; version: string; framework: string; stage: string };
-const API = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+// Use the existing same-origin Next.js backend rewrite to avoid browser CORS and localhost mismatches.
+const API = '/backend';
 
 async function fetchWithTimeout(input: string, init?: RequestInit): Promise<Response> {
   const controller = new AbortController();
