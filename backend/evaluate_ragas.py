@@ -28,17 +28,21 @@ async def score_rows(rows, scorers):
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path, help="JSON array of public benchmark rows")
-    parser.add_argument("--model", required=True, help="Explicit OpenAI judge model")
+    parser.add_argument("--model", required=True, help="Explicit judge model")
+    parser.add_argument("--provider", choices=("openai", "ollama"), default="openai")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--allow-provider-transfer", action="store_true", help="Consent to send benchmark text to OpenAI")
     args = parser.parse_args()
-    if not args.allow_provider_transfer:
+    if args.provider == "openai" and not args.allow_provider_transfer:
         parser.error("Provider transfer requires explicit consent; never submit private documents")
     from openai import AsyncOpenAI
     from ragas.llms import llm_factory
     from ragas.metrics.collections import Faithfulness, ContextPrecision, ContextRecall
     rows = json.loads(args.input.read_text(encoding="utf-8"))
-    async with AsyncOpenAI(timeout=60, max_retries=1) as client:
+    client_options = {"timeout": 300.0, "max_retries": 1}
+    if args.provider == "ollama":
+        client_options.update(base_url="http://127.0.0.1:11434/v1", api_key="ollama")
+    async with AsyncOpenAI(**client_options) as client:
         llm = llm_factory(args.model, client=client)
         scorers = {
             "faithfulness": (Faithfulness(llm=llm), ("user_input", "response", "retrieved_contexts")),
@@ -46,7 +50,7 @@ async def main():
             "context_recall": (ContextRecall(llm=llm), ("user_input", "reference", "retrieved_contexts")),
         }
         report = await score_rows(rows, scorers)
-    report.update({"engine": "ragas", "engine_version": version("ragas"), "judge_model": args.model})
+    report.update({"engine": "ragas", "engine_version": version("ragas"), "judge_model": args.model, "judge_provider": args.provider})
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False), encoding="utf-8")
 
 if __name__ == "__main__":
