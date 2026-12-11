@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![AI Engineering Cloud Platform hero](./0440FF6D-F303-423D-9760-1CAFDCF56B8E.png)
+[![AI Engineering Cloud Platform hero](./0440FF6D-F303-423D-9760-1CAFDCF56B8E.png)](https://ai-engineering-cloud-platform.vercel.app/)
 
 ### AI Engineering — Cloud · Agents · RAG · MLOps
 
