@@ -15,6 +15,7 @@ import structlog
 
 from rag.embedding_service import EmbeddingService
 from rag.persistent_search import search_stored_documents
+from rag.advanced_retrieval import retrieve_advanced
 from rag.answer_generator import RAGAnswerGenerator
 from rag.semantic_reviewer import verify_answer_support
 
@@ -33,7 +34,7 @@ class RAGState(TypedDict):
     step_timings_ms: dict
 
 
-def build_multi_agent_rag(db, user_id: str, embedding_service=None, answer_generator=None):
+def build_multi_agent_rag(db, user_id: str, embedding_service=None, answer_generator=None, retrieval_mode="vector"):
     """Build an isolated graph for one authenticated request."""
     if not user_id:
         raise ValueError("Authenticated user_id is required")
@@ -52,6 +53,9 @@ def build_multi_agent_rag(db, user_id: str, embedding_service=None, answer_gener
         vectors = await embeddings.embed_texts([state["query"]])
         if len(vectors) != 1:
             raise ValueError("Expected exactly one query embedding")
+        if retrieval_mode != "vector":
+            docs = await retrieve_advanced(db, user_id, state["query"], vectors[0], state["top_k"], retrieval_mode)
+            return {"documents": docs}
         docs = await search_stored_documents(
             db=db,
             user_id=user_id,
@@ -183,13 +187,13 @@ def build_multi_agent_rag(db, user_id: str, embedding_service=None, answer_gener
 
 async def run_multi_agent_rag(
     db, user_id: str, question: str, top_k: int = 5,
-    embedding_service=None, answer_generator=None,
+    embedding_service=None, answer_generator=None, retrieval_mode="vector",
 ):
     if not 1 <= top_k <= 20:
         raise ValueError("top_k must be between 1 and 20")
     if not isinstance(question, str) or not question.strip():
         raise ValueError("Question cannot be empty")
-    graph = build_multi_agent_rag(db, user_id, embedding_service, answer_generator)
+    graph = build_multi_agent_rag(db, user_id, embedding_service, answer_generator, retrieval_mode)
     with trace.get_tracer("ai-engineering.rag").start_as_current_span("rag.multi_agent") as span:
         span.set_attribute("rag.top_k", top_k)
         result = await asyncio.wait_for(graph.ainvoke({
@@ -211,4 +215,5 @@ async def run_multi_agent_rag(
         "verified": result["verified"],
         "usage": result.get("usage", {}),
         "step_timings_ms": result.get("step_timings_ms", {}),
+        "retrieval_mode": retrieval_mode,
     }

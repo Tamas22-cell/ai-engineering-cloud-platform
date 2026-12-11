@@ -6,7 +6,7 @@ import RagasEvaluationPanel from './RagasEvaluationPanel';
 import DeepEvalEvaluationPanel from './DeepEvalEvaluationPanel';
 
 type DocumentItem = { id: string; filename: string; file_size: number; created_at: string };
-type AskResponse = { answer: string; sources: { id: number; source: string; page: number }[]; verified?: boolean; usage?: { model?: string; input_tokens?: number; output_tokens?: number; total_tokens?: number; estimated_cost_usd?: string | null }; step_timings_ms?: Record<string, number> };
+type AskResponse = { retrieval_mode?: string; answer: string; sources: { id: number; source: string; page: number }[]; verified?: boolean; usage?: { model?: string; input_tokens?: number; output_tokens?: number; total_tokens?: number; estimated_cost_usd?: string | null }; step_timings_ms?: Record<string, number> };
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
 
 type AuthResponse = { access_token: string; refresh_token: string };
@@ -48,6 +48,7 @@ export default function RagView({ onTelemetry, auth, setAuth }: { onTelemetry?: 
   const [file, setFile] = useState<File | null>(null);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [question, setQuestion] = useState('');
+  const [retrievalMode, setRetrievalMode] = useState('vector');
   const [answer, setAnswer] = useState<AskResponse | null>(null);
   const [message, setMessage] = useState('Sign in on Agents or RAG to use private RAG.');
   const [busy, setBusy] = useState(false);
@@ -120,7 +121,7 @@ export default function RagView({ onTelemetry, auth, setAuth }: { onTelemetry?: 
     const data = await request('/rag/multi-agent/ask', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question: question.trim(), top_k: 5 }),
+      body: JSON.stringify({ question: question.trim(), top_k: 5, retrieval_mode: retrievalMode }),
     });
     setAnswer(data);
     onTelemetry?.(data);
@@ -171,13 +172,15 @@ export default function RagView({ onTelemetry, auth, setAuth }: { onTelemetry?: 
       <div className="rounded-xl border border-white/10 bg-white/5 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2"><label htmlFor="rag-question" className="font-semibold">Question about documents</label><span className="text-xs text-slate-400">{documents.length} personal documents</span></div>
         {!documents.length && auth && <p className="text-xs text-amber-200">Upload and index at least one PDF before asking.</p>}
+        <label className="mt-3 block text-sm text-slate-300">Retrieval mode<select value={retrievalMode} onChange={e => setRetrievalMode(e.target.value)} className="mt-1 block w-full rounded border border-white/15 bg-[#101723] p-2"><option value="vector">Vector search (baseline)</option><option value="hybrid">Hybrid search · vector + lexical RRF</option><option value="rerank">Hybrid + lexical reranking</option><option value="graph">GraphRAG prototype · chunk graph expansion</option></select></label>
+        <p className="mt-1 text-xs text-slate-400">Advanced modes are experimental. Graph edges represent chunk adjacency or shared terms, not verified knowledge triples.</p>
         <textarea id="rag-question" value={question} maxLength={4000} onChange={e => setQuestion(e.target.value)}
           placeholder="What do the uploaded documents contain?" rows={3}
           className="mt-3 w-full rounded-lg border border-white/15 bg-[#101723] p-3 text-sm text-white" />
         <button type="button" disabled={busy || !auth || !documents.length || !question.trim()} onClick={() => void run(ask)}
           className="mt-3 rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium disabled:opacity-40">Ask</button>
         {answer?.step_timings_ms && <div className="mt-4 rounded-lg border border-cyan-500/20 bg-black/20 p-4"><h4 className="font-semibold text-cyan-300">LangGraph agent runtimes · live measurement</h4><div className="mt-3 grid grid-cols-2 gap-3">{(['planner','retriever','synthesizer','reviewer'] as const).map(step => <div key={step} className="rounded-lg bg-white/5 p-3"><div className="text-xs uppercase text-slate-400">{step}</div><div className="text-lg font-semibold">{answer.step_timings_ms?.[step] == null ? 'No data' : `${answer.step_timings_ms[step].toFixed(1)} ms`}</div></div>)}</div><p className="mt-2 text-xs text-slate-400">Measured execution times, not estimates. Tokens and costs are shown below the answer.</p></div>}
-        {answer && <div className="mt-4 space-y-3 rounded-lg bg-black/30 p-4 text-sm text-slate-200"><p className="whitespace-pre-wrap">{answer.answer}</p><p className={answer.verified ? 'text-green-300' : 'text-amber-300'}>{answer.verified ? 'Source citations verified' : 'Unverified answer – check the documents'}</p>{answer.usage && <p className="text-xs text-cyan-300">AI tokens · {answer.usage.model ?? "unknown model"} · input: {answer.usage.input_tokens ?? 0} · output: {answer.usage.output_tokens ?? 0} · total: {answer.usage.total_tokens ?? 0}{answer.usage.estimated_cost_usd != null ? ` · estimated cost: ${answer.usage.estimated_cost_usd}` : " · cost not configured"}</p>}<ul className="space-y-1">{(answer.sources ?? []).map(source => <li key={source.id}>[{source.id}] {source.source}, {source.page}. page</li>)}</ul></div>}
+        {answer && <div className="mt-4 space-y-3 rounded-lg bg-black/30 p-4 text-sm text-slate-200"><p className="text-xs text-cyan-300">Retrieval: {answer.retrieval_mode ?? "not reported"}</p><p className="whitespace-pre-wrap">{answer.answer}</p><p className={answer.verified ? 'text-green-300' : 'text-amber-300'}>{answer.verified ? 'Source citations verified' : 'Unverified answer – check the documents'}</p>{answer.usage && <p className="text-xs text-cyan-300">AI tokens · {answer.usage.model ?? "unknown model"} · input: {answer.usage.input_tokens ?? 0} · output: {answer.usage.output_tokens ?? 0} · total: {answer.usage.total_tokens ?? 0}{answer.usage.estimated_cost_usd != null ? ` · estimated cost: ${answer.usage.estimated_cost_usd}` : " · cost not configured"}</p>}<ul className="space-y-1">{(answer.sources ?? []).map(source => <li key={source.id}>[{source.id}] {source.source}, {source.page}. page</li>)}</ul></div>}
       </div>
       <p role="status" aria-live="polite" className="text-sm text-cyan-300">{busy ? 'Processing...' : message}</p>
     </section>
