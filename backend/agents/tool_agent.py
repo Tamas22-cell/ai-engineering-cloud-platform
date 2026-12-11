@@ -20,7 +20,7 @@ async def agent_node(state: MessagesState):
     if isinstance(last_message, ToolMessage):
         return {
             "messages": [
-                AIMessage(content=f"Tool result: {last_message.content}")
+                AIMessage(content=f"{'Calculation result' if getattr(last_message, 'name', None) == 'add_numbers' else 'Tool result'}: {last_message.content}")
             ]
         }
 
