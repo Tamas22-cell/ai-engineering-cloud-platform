@@ -43,7 +43,8 @@ export default function ExperimentTracking({ auth, setAuth, models, role }: { au
   const [promotionResult, setPromotionResult] = useState('');
   const [candidateRun, setCandidateRun] = useState<string | null>(null);
   const [readiness, setReadiness] = useState<{ ready_for_staging_review: boolean; checks: Record<string, boolean> } | null>(null);
-  const [comparison, setComparison] = useState<{ id: string; mae: number; rmse: number | null; r2: number | null }[]>([]);
+  const [comparison, setComparison] = useState<{ id: string; datasetVersion: string; mae: number; rmse: number | null; r2: number | null }[]>([]);
+  const [comparisonWarning, setComparisonWarning] = useState('');
   const [trainingResult, setTrainingResult] = useState<{ run_id: string; dataset?: string; train_samples?: number; test_samples?: number; metrics: { mae: number; rmse: number; r2: number } } | null>(null);
   const [trainingDataset, setTrainingDataset] = useState<TrainingDataset | null>(null);
   const [datasetVersion, setDatasetVersion] = useState('');
@@ -80,6 +81,7 @@ export default function ExperimentTracking({ auth, setAuth, models, role }: { au
     setPredictResults({});
     setInputDrift({});
     setComparison([]);
+    setComparisonWarning('');
     setCandidateRun(null);
     setReadiness(null);
     setPromotionResult('');
@@ -298,8 +300,14 @@ export default function ExperimentTracking({ auth, setAuth, models, role }: { au
     setComparing(true);
     setError('');
     setComparison([]);
+    setComparisonWarning('');
     try {
       const eligible = runs.filter(run => run.status === 'completed').slice(0, 50);
+      const versions = new Set(eligible.map(run => run.dataset_version).filter((value): value is string => !!value));
+      if (eligible.some(run => !run.dataset_version) || versions.size !== 1) {
+        setComparisonWarning('Benchmark blocked: completed runs must have the same non-empty dataset version. Select comparable runs or use a single dataset.');
+        return;
+      }
       const results = await Promise.all(eligible.map(async run => {
         const response = await fetch(`${API}/mlops/experiments/runs/${encodeURIComponent(run.id)}/metrics`, { cache: 'no-store' });
         if (!response.ok) throw new Error(`Metrics API: HTTP ${response.status}`);
@@ -309,9 +317,9 @@ export default function ExperimentTracking({ auth, setAuth, models, role }: { au
         if (mae === undefined || !Number.isFinite(mae)) return null;
         const rmse = metric('rmse');
         const r2 = metric('r2');
-        return { id: run.id, mae, rmse: rmse !== undefined && Number.isFinite(rmse) ? rmse : null, r2: r2 !== undefined && Number.isFinite(r2) ? r2 : null };
+        return { id: run.id, datasetVersion: run.dataset_version!, mae, rmse: rmse !== undefined && Number.isFinite(rmse) ? rmse : null, r2: r2 !== undefined && Number.isFinite(r2) ? r2 : null };
       }));
-      setComparison(results.filter((item): item is NonNullable<typeof item> => item !== null).sort((a, b) => a.mae - b.mae));
+      setComparison(results.filter((item): item is NonNullable<typeof item> => item !== null).sort((a, b) => a.mae - b.mae || (a.rmse ?? Infinity) - (b.rmse ?? Infinity) || a.id.localeCompare(b.id)));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Comparison failed.');
     } finally {
@@ -593,12 +601,14 @@ export default function ExperimentTracking({ auth, setAuth, models, role }: { au
           <button type="button" onClick={() => void compareRuns()} disabled={comparing || !runs.some(run => run.status === 'completed')} className="rounded border border-cyan-400/40 px-3 py-2 text-xs text-cyan-200 disabled:opacity-50">{comparing ? 'Comparison...' : 'Compare Runs'}</button>
           <span className="text-xs text-slate-400">Befejezett runs rangsora MAE szerint (kisebb a jobb)</span>
         </div>
+        {comparisonWarning && <p role="alert" className="text-xs text-amber-200">{comparisonWarning}</p>}
         {comparison.length > 0 && <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead><tr className="border-b border-white/10"><th className="p-2">Rang</th><th className="p-2">Run ID</th><th className="p-2">MAE</th><th className="p-2">RMSE</th><th className="p-2">R²</th></tr></thead>
+            <thead><tr className="border-b border-white/10"><th className="p-2">Rang</th><th className="p-2">Run ID</th><th className="p-2">Dataset</th><th className="p-2">MAE</th><th className="p-2">RMSE</th><th className="p-2">R²</th></tr></thead>
             <tbody>{comparison.map((item, index) => <tr key={item.id} className={index === 0 ? 'bg-emerald-400/10' : 'border-t border-white/5'}>
               <td className="p-2">{index === 0 ? '1 · Best run' : index + 1}</td>
               <td className="p-2 font-mono">{item.id.slice(0, 12)}…</td>
+              <td className="p-2">{item.datasetVersion}</td>
               <td className="p-2">{item.mae.toFixed(4)}</td>
               <td className="p-2">{item.rmse?.toFixed(4) ?? '—'}</td>
               <td className="p-2">{item.r2?.toFixed(4) ?? '—'}</td>
