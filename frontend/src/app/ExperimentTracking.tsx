@@ -10,7 +10,8 @@ type Auth = { access_token: string; refresh_token: string };
 type Model = { id: string; name: string; version: string };
 type TrainingDataset = { fileName: string; xValues: number[]; yValues: number[] };
 type InputDrift = { status: string; window_days: number; batch_count: number; sample_count: number; baseline_mean: number; baseline_std: number; observed_mean: number | null; observed_std: number | null; mean_shift_in_std: number | null; std_ratio: number | null; outlier_rate: number | null; signals: string[]; note?: string };
-const API = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+// Use the existing same-origin Next.js backend rewrite to avoid browser CORS and localhost mismatches.
+const API = '/backend';
 
 export default function ExperimentTracking({ auth, setAuth, models, role }: { auth: Auth | null; setAuth: Dispatch<SetStateAction<Auth | null>>; models: Model[]; role: string | null }) {
   const [experiments, setExperiments] = useState<Experiment[]>([]);
