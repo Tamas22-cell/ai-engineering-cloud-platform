@@ -4,6 +4,9 @@ import { useState, useRef } from 'react';
 const keys = ['faithfulness', 'context_precision', 'context_recall'] as const;
 type Metric = typeof keys[number];
 type Scores = Record<Metric, number>;
+// Historical aggregate values transcribed from the owner's local terminal run.
+// Full per-question report was not supplied; do not fabricate individual scores.
+const baseline: Scores = { faithfulness: 0.9166666666666666, context_precision: 0.6666666666, context_recall: 0.9166666666666666 };
 type Report = { engine: string; engine_version: string; judge_model: string; sample_count: number; metrics: Scores; results: { user_input: string; metrics: Scores }[] };
 function scores(value: unknown): Scores {
   if (!value || typeof value !== 'object') throw new Error('Missing metrics');
@@ -48,10 +51,15 @@ export default function RagasEvaluationPanel() {
   }
   return <section className="rounded-xl border border-cyan-500/20 bg-white/5 p-5 space-y-3">
     <h3 className="font-semibold text-cyan-300">Ragas Evaluation Lab</h3>
-    <p className="text-sm text-slate-400">Import an external benchmark JSON report. Local browser display only; no upload, persistence or authenticity verification.</p>
+    <p className="text-sm text-slate-400">Historical local benchmark shown by default. Import a new JSON report optionally; imported files stay in the browser.</p>
     <label className="block text-sm">Ragas report (JSON)<input type="file" accept=".json,application/json" className="mt-2 block w-full text-sm" onChange={e => { void load(e.target.files?.[0]); }} /></label>
     {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
-    {!report && <p className="text-sm text-slate-400">No evaluation report loaded.</p>}
+    {!report && <div className="space-y-3">
+      <p className="text-sm font-semibold text-slate-200">Recorded local benchmark · 2026-12-11</p>
+      <p className="text-xs text-slate-300">Ragas 0.4.4 · Ollama · Qwen2.5:7b · 6 samples</p>
+      <div className="grid gap-3 sm:grid-cols-3">{keys.map(key => <div key={key} className="rounded-lg bg-black/30 p-3"><p className="text-xs text-slate-400 capitalize">{key.replaceAll('_', ' ')}</p><p className="text-xl font-semibold text-cyan-200">{(baseline[key]*100).toFixed(2)}%</p></div>)}</div>
+      <p className="text-xs text-amber-200">Historical aggregate scores reported by the project owner from a local run. Not live telemetry or independently verified; full per-question report unavailable. Six samples do not establish general model reliability.</p>
+    </div>}
     {report && <>
       <p className="text-xs text-slate-300">Ragas {report.engine_version} · Judge: {report.judge_model} · {report.sample_count} samples</p>
       <div className="grid gap-3 sm:grid-cols-3">{keys.map(key => <div key={key} className="rounded-lg bg-black/30 p-3"><p className="text-xs text-slate-400 capitalize">{key.replaceAll('_', ' ')}</p><p className="text-xl font-semibold text-cyan-200">{(report.metrics[key]*100).toFixed(1)}%</p></div>)}</div>
