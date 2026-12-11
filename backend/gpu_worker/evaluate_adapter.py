@@ -51,6 +51,11 @@ def evaluate(
         raise ValueError("Adapter integrity verification failed")
     rows = load_heldout(dataset_path)
     manifest = json.loads((adapter_dir / "adapter_manifest.json").read_text(encoding="utf-8"))
+    training_path = Path(manifest["dataset_id"])
+    if training_path.is_file() and training_path.resolve() == dataset_path.resolve():
+        raise ValueError("Held-out evaluation dataset must differ from training dataset")
+    import hashlib
+    dataset_digest = hashlib.sha256(dataset_path.read_bytes()).hexdigest()
 
     # Dependencies are isolated from the Render API and imported only for inference.
     import torch
@@ -97,6 +102,7 @@ def evaluate(
         evaluator_id=evaluator_id,
     )
     report["metric_description"] = "Exact string match after whitespace trimming; greedy decoding."
+    report["evaluation_dataset_sha256"] = dataset_digest
     report["evaluation_performed_by_this_module"] = True
     # Recompute digest because report content was extended after bridge construction.
     import hashlib
