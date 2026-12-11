@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 type Auth = { access_token: string; refresh_token: string };
 type Run = { id: string; status: string; dataset_version: string | null };
 
@@ -33,7 +33,7 @@ function isReport(value: unknown): value is AdapterReport {
       .every(metric => typeof metric === 'number' && Number.isFinite(metric));
 }
 
-export default function AdapterEvaluationPanel({ auth, runs }: { auth: Auth | null; runs: Run[] }) {
+export default function AdapterEvaluationPanel({ auth, runs, setAuth }: { auth: Auth | null; runs: Run[]; setAuth: Dispatch<SetStateAction<Auth | null>> }) {
   const [reports, setReports] = useState<AdapterReport[]>([]);
   const [error, setError] = useState('');
   const [targetRun, setTargetRun] = useState('');
@@ -56,7 +56,7 @@ export default function AdapterEvaluationPanel({ auth, runs }: { auth: Auth | nu
     if (!auth || !targetRun || importBusy) return;
     setImportBusy(true); setImportStatus(''); setError('');
     try {
-      const API = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+      const API = '/backend';
       const endpoint = API + '/mlops/experiments/runs/' + encodeURIComponent(targetRun) + '/adapter-evaluation';
       const send = (token: string) => fetch(endpoint, {
         method: 'POST',
@@ -69,8 +69,9 @@ export default function AdapterEvaluationPanel({ auth, runs }: { auth: Auth | nu
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ refresh_token: auth.refresh_token }),
         });
-        if (!refresh.ok) throw new Error('Session expired. Sign in again.');
+        if (!refresh.ok) throw new Error('Session refresh failed. Sign in again.');
         const tokens = await refresh.json() as Auth;
+        setAuth(previous => previous?.refresh_token === auth.refresh_token ? tokens : previous);
         response = await send(tokens.access_token);
       }
       if (!response.ok) {
@@ -83,7 +84,7 @@ export default function AdapterEvaluationPanel({ auth, runs }: { auth: Auth | nu
   }
   return <section className="space-y-3 rounded-lg border border-cyan-400/20 bg-black/20 p-3">
     <h4 className="text-sm font-semibold">LoRA / QLoRA Evaluation Lab</h4>
-    <p className="text-xs text-slate-400">Import GPU worker evaluation JSON reports for local comparison. Files stay in this browser session; no server upload or model deployment. Schema is checked, but cryptographic integrity is not verified here.</p>
+    <p className="text-xs text-slate-400">Import GPU worker evaluation JSON reports for local comparison. Reports stay in this browser session unless you explicitly save selected metrics and provenance to an experiment. No model deployment. Schema is checked, but cryptographic integrity is not verified here.</p>
     <label className="block text-xs text-slate-300">Evaluation report (.json)
       <input type="file" accept=".json,application/json" onChange={event => void importReport(event.target.files?.[0])} className="mt-2 block w-full text-sm" />
     </label>
@@ -97,9 +98,10 @@ export default function AdapterEvaluationPanel({ auth, runs }: { auth: Auth | nu
       </label>
       <p className="text-amber-200">Run dataset version must match report evaluation dataset ID. Metrics are external and unverified.</p>
       {reports.map(report => <button key={report.report_sha256} type="button" disabled={!targetRun || importBusy || runs.find(run => run.id === targetRun)?.dataset_version !== report.evaluation_dataset_id || !report.evaluation_performed_by_this_module} onClick={() => void saveToExperiment(report)} className="mr-2 rounded border border-cyan-400/40 px-2 py-1 text-cyan-200 disabled:opacity-40">Save {report.method} metrics · {report.report_sha256.slice(0, 8)}</button>)}
-      {importStatus && <p role="status" className="text-emerald-300">{importStatus}</p>}
+
     </div>}
 
+    {importStatus && <p role="status" className="text-emerald-300">{importStatus}</p>}
     {reports.length > 0 && <>
       <button type="button" onClick={() => setReports([])} className="rounded border border-white/20 px-2 py-1 text-xs">Clear imported reports</button>
       <div className="overflow-x-auto">
