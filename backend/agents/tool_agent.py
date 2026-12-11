@@ -14,24 +14,35 @@ tool_node = ToolNode(tools)
 
 
 async def agent_node(state: MessagesState):
-    """Demonstrate tool invocation without a paid LLM call."""
+    """Route user requests to registered tools without an LLM."""
     last_message = state["messages"][-1]
 
     if isinstance(last_message, ToolMessage):
         return {
             "messages": [
-                AIMessage(content=f"Calculation result: {last_message.content}")
+                AIMessage(content=f"{'Calculation result' if getattr(last_message, 'name', None) == 'add_numbers' else 'Tool result'}: {last_message.content}")
             ]
         }
+
+    prompt = str(last_message.content).lower()
+
+    if any(word in prompt for word in ("qaoa", "max-cut", "maxcut")):
+        name, args = "qaoa_optimize", {}
+    elif any(word in prompt for word in ("vqe", "ground state", "energy")):
+        name, args = "vqe_optimize", {}
+    elif any(word in prompt for word in ("quantum", "bell", "qubit")):
+        name, args = "quantum_bell", {}
+    else:
+        name, args = "add_numbers", {"a": 12, "b": 8}
 
     return {
         "messages": [
             AIMessage(
                 content="",
                 tool_calls=[{
-                    "name": "add_numbers",
-                    "args": {"a": 12, "b": 8},
-                    "id": "calculator-test-1",
+                    "name": name,
+                    "args": args,
+                    "id": "selected-tool-1",
                     "type": "tool_call",
                 }],
             )
