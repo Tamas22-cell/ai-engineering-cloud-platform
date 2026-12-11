@@ -32,7 +32,7 @@ The MLOps workspace now includes dataset-aware regression comparison and a LoRA 
 - Verified on the production dashboard: Qwen2.5-0.5B-LoRA v1.0.0 (PEFT), experiment `LoRA_Qwen2.5_Evaluation_01`, report import, saved metrics, readback and completed run.
 - Observed report: exact_match = 0.0, sample_count = 2. This is a pipeline smoke test, not evidence of model quality or independently verified report authenticity.
 - GitHub CI passed; the earlier PR #87 run reported 250 passing tests. PR #88 also passed CI and merged.
-- QLoRA GPU execution and a larger held-out quality benchmark remain unverified. No adapter was deployed to production inference.
+- QLoRA local GPU smoke test completed on 2026-12-11 (owner terminal output): RTX 3060, Qwen/Qwen2.5-0.5B, NF4 4-bit, 4 training records, 1 optimization step, 4.225 s training runtime, training loss 3.7169094. Held-out exact match 0.0 on 2 samples; report SHA-256 `daa322856270fbcd88e5cbe54e898b2daf8d30665b21fc8391de6f3cdaec3ddd`. The dashboard displays historical results; QLoRA PostgreSQL persistence and larger quality validation remain unverified. No adapter was deployed to production inference.
 
 [GPU worker guide](backend/gpu_worker/README.md) · [Evaluation Lab PR #87](https://github.com/Tamas22-cell/ai-engineering-cloud-platform/pull/87) · [API fix PR #88](https://github.com/Tamas22-cell/ai-engineering-cloud-platform/pull/88)
 
@@ -177,6 +177,10 @@ Use verified current prices for the configured model (`gpt-4.1-mini`). If either
 4. Authenticated RAG: upload PDF, index, ask a question, verify citations and token usage.
 5. Security: no API keys in frontend, JWT remains required for protected routes.
 6. Langfuse: OTLP delivery and a real RAG execution trace are verified.
+
+## Local RAG evaluation results — 2026-12-11
+
+Owner-reported six-sample benchmark with Ollama Qwen2.5:7b: Ragas 0.4.4 faithfulness 91.67%, context precision 66.67%, context recall 91.67%; DeepEval faithfulness 91.67%, answer relevancy 100%, hallucination compliance 83.33% (higher is better for the installed version). These are historical small-sample aggregates, not live telemetry or independent validation.
 
 ## Ragas evaluation (optional)
 
