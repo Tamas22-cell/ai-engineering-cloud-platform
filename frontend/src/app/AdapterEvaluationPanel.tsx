@@ -85,6 +85,17 @@ export default function AdapterEvaluationPanel({ auth, runs, setAuth }: { auth: 
   return <section className="space-y-3 rounded-lg border border-cyan-400/20 bg-black/20 p-3">
     <h4 className="text-sm font-semibold">LoRA / QLoRA Evaluation Lab</h4>
     <p className="text-xs text-slate-400">Import GPU worker evaluation JSON reports for local comparison. Reports stay in this browser session unless you explicitly save selected metrics and provenance to an experiment. No model deployment. Schema is checked, but cryptographic integrity is not verified here.</p>
+    <div className="space-y-2 rounded-lg border border-cyan-400/20 bg-white/5 p-3">
+      <h5 className="text-sm font-semibold text-cyan-200">Recorded QLoRA GPU benchmark · 2026-12-11</h5>
+      <p className="text-xs text-slate-300">Qwen/Qwen2.5-0.5B · RTX 3060 · NF4 4-bit · 4 training rows · 1 optimization step</p>
+      <div className="grid gap-2 sm:grid-cols-3">
+        <div className="rounded bg-black/30 p-2"><p className="text-xs text-slate-400">Training runtime</p><p className="font-semibold">4.225 s</p></div>
+        <div className="rounded bg-black/30 p-2"><p className="text-xs text-slate-400">Training loss</p><p className="font-semibold">3.7169</p></div>
+        <div className="rounded bg-black/30 p-2"><p className="text-xs text-slate-400">Held-out exact match</p><p className="font-semibold">0% / 2 samples</p></div>
+      </div>
+      <p className="text-xs text-slate-300">Local training completed; adapter manifest and evaluation report generated (report daa32285…).</p>
+      <p className="text-xs text-amber-200">Owner-reported historical smoke test, not independently verified or stored as a QLoRA experiment in PostgreSQL. Training loss is not evaluation accuracy. No production model deployment.</p>
+    </div>
     <label className="block text-xs text-slate-300">Evaluation report (.json)
       <input type="file" accept=".json,application/json" onChange={event => void importReport(event.target.files?.[0])} className="mt-2 block w-full text-sm" />
     </label>
