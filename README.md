@@ -22,6 +22,22 @@ A standalone engineering portfolio project by Tamas Nemeth.
 - A synthetic golden-vector fixture tests ranking logic. A separate benchmark generates real query and passage embeddings from the configured provider and reports Recall@k and MRR.
 - No fabricated agent counts, uptime, cloud spend, security scores or production telemetry are presented. No Azure billing account or payment card is required for this preview.
 
+## Evaluation Lab — verified 2026-12-11
+
+The MLOps workspace now includes dataset-aware regression comparison and a LoRA / QLoRA adapter evaluation workflow.
+
+- Standalone GPU worker for PEFT training, adapter manifests (SHA-256), and held-out exact-match evaluation.
+- Browser JSON report import, dataset matching, model registry, role-protected metric import, and PostgreSQL persistence/readback.
+- Same-origin Next.js backend proxy for MLOps and adapter evaluation, with shared session refresh.
+- Verified on the production dashboard: Qwen2.5-0.5B-LoRA v1.0.0 (PEFT), experiment `LoRA_Qwen2.5_Evaluation_01`, report import, saved metrics, readback and completed run.
+- Observed report: exact_match = 0.0, sample_count = 2. This is a pipeline smoke test, not evidence of model quality or independently verified report authenticity.
+- GitHub CI passed; the earlier PR #87 run reported 250 passing tests. PR #88 also passed CI and merged.
+- QLoRA GPU execution and a larger held-out quality benchmark remain unverified. No adapter was deployed to production inference.
+
+[GPU worker guide](backend/gpu_worker/README.md) · [Evaluation Lab PR #87](https://github.com/Tamas22-cell/ai-engineering-cloud-platform/pull/87) · [API fix PR #88](https://github.com/Tamas22-cell/ai-engineering-cloud-platform/pull/88)
+
+Related standalone project: [AI Agent Evaluation Lab](https://github.com/Tamas22-cell/ai-agent-evaluation-lab), which benchmarks local LLM inference, accuracy, RAG and tool calling. The adapter workflow lives in this cloud platform; it is not duplicated into that standalone application.
+
 ## Try the live platform
 
 Open the [AI Engineering Cloud Platform](https://ai-engineering-cloud-platform.vercel.app/).
