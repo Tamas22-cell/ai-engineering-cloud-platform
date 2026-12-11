@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 
 import RagasEvaluationPanel from './RagasEvaluationPanel';
+import DeepEvalEvaluationPanel from './DeepEvalEvaluationPanel';
 
 type DocumentItem = { id: string; filename: string; file_size: number; created_at: string };
 type AskResponse = { answer: string; sources: { id: number; source: string; page: number }[]; verified?: boolean; usage?: { model?: string; input_tokens?: number; output_tokens?: number; total_tokens?: number; estimated_cost_usd?: string | null }; step_timings_ms?: Record<string, number> };
@@ -135,6 +136,7 @@ export default function RagView({ onTelemetry, auth, setAuth }: { onTelemetry?: 
       </div>
 
       <RagasEvaluationPanel />
+      <DeepEvalEvaluationPanel />
 
       <div className="rounded-xl border border-cyan-500/20 bg-white/5 p-5 space-y-3">
         <h3 className="font-semibold">Public RAG demo · no login required</h3>
