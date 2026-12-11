@@ -177,3 +177,19 @@ Use verified current prices for the configured model (`gpt-4.1-mini`). If either
 4. Authenticated RAG: upload PDF, index, ask a question, verify citations and token usage.
 5. Security: no API keys in frontend, JWT remains required for protected routes.
 6. Langfuse: OTLP delivery and a real RAG execution trace are verified.
+
+## Ragas evaluation (optional)
+
+From the configured backend environment, generate benchmark rows with the existing embedding and answer providers (public built-in dataset only):
+
+```powershell
+python prepare_ragas_benchmark.py --output ragas-input.json
+```
+
+In a separate Python environment install `backend/requirements-ragas.txt` and configure an OpenAI API key locally. Run from the backend directory:
+
+```powershell
+python evaluate_ragas.py ragas-input.json --model gpt-4.1-mini --output ragas-report.json --allow-provider-transfer
+```
+
+The judge sends public benchmark text to OpenAI and may incur costs. Never use private PDF content. Import the report in RAG → Ragas Evaluation Lab. The panel validates scores and aggregate consistency; it does not verify provenance or persist data. Real-provider scores remain unverified until an actual run succeeds.
