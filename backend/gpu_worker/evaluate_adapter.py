@@ -97,7 +97,7 @@ def evaluate(
     score = exact_match(predictions, [row["reference"] for row in rows])
     report = build_adapter_evaluation(
         adapter_dir,
-        evaluation_dataset_id=str(dataset_path.resolve()),
+        evaluation_dataset_id="sha256:" + dataset_digest,
         metrics={"exact_match": score, "sample_count": float(len(rows))},
         evaluator_id=evaluator_id,
     )
@@ -105,7 +105,6 @@ def evaluate(
     report["evaluation_dataset_sha256"] = dataset_digest
     report["evaluation_performed_by_this_module"] = True
     # Recompute digest because report content was extended after bridge construction.
-    import hashlib
     canonical = json.dumps({k: v for k, v in report.items() if k != "report_sha256"},
                            sort_keys=True, separators=(",", ":"), allow_nan=False)
     report["report_sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
