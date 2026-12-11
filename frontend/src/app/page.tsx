@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import RagView from './RagView';
 import AgentsView from './AgentsView';
+import MonitoringPage from './monitoring/page';
 import MlopsView from './MlopsView';
 import LiveApiObservability from './LiveApiObservability';
 import DataEngineeringView from './DataEngineeringView';
@@ -25,6 +26,7 @@ const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000').rep
 const navItems = [
   { id: 'overview', label: 'Overview', icon: '◉' },
   { id: 'agents', label: 'Agents', icon: '⚡' },
+  { id: 'monitoring', label: 'Agent Monitoring', icon: '📈' },
   { id: 'rag', label: 'RAG', icon: '📚' },
   { id: 'mlops', label: 'MLOps', icon: '🧪' },
   { id: 'data', label: 'Data Eng', icon: '🔄' },
@@ -155,6 +157,7 @@ export default function HomePage() {
         <main className="flex-1 p-4 md:p-6 overflow-auto">
           {active === 'overview' && <OverviewView onNavigate={setActive} auth={auth} />}
           {active === 'agents' && authRestored && <AgentsView auth={auth} setAuth={setAuth} />}
+          {active === 'monitoring' && <MonitoringPage />}
           {active === 'rag' && authRestored && (
             <RagView onTelemetry={setRagTelemetry} auth={auth} setAuth={setAuth} />
           )}
