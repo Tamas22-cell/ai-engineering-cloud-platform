@@ -61,7 +61,11 @@ def train(config_path: Path) -> dict:
         model_kwargs["torch_dtype"] = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
     model = AutoModelForCausalLM.from_pretrained(plan["model_id"], **model_kwargs)
     if plan["method"] == "qlora":
-        model = prepare_model_for_kbit_training(model)
+        # The quantized base is frozen. Non-reentrant checkpointing supports
+        # frozen embedding inputs while preserving adapter gradients.
+        model = prepare_model_for_kbit_training(
+            model, gradient_checkpointing_kwargs={"use_reentrant": False}
+        )
     model.config.use_cache = False
 
     # 'all-linear' is architecture-independent for supported PEFT models.
@@ -74,6 +78,8 @@ def train(config_path: Path) -> dict:
         bias="none",
     )
     model = get_peft_model(model, lora)
+    if not any(parameter.requires_grad for parameter in model.parameters()):
+        raise RuntimeError("No trainable adapter parameters")
 
     dataset = load_dataset("json", data_files=plan["dataset_id"], split="train")
     if "text" not in dataset.column_names:
