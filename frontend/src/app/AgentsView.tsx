@@ -3,10 +3,10 @@
 import { useEffect, useState, type FormEvent, type Dispatch, type SetStateAction } from 'react';
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
-type ChatResponse = { response: string; thread_id?: string; plan?: string; execution?: string; review?: string; duration_ms?: number; step_timings_ms?: Record<string, number> };
+type ChatResponse = { response: string; tools_used?: string[]; thread_id?: string; plan?: string; execution?: string; review?: string; duration_ms?: number; step_timings_ms?: Record<string, number> };
 type WorkflowRun = { id: string; thread_id: string; task: string; status: string; duration_ms: number; created_at: string; step_timings: Record<string, number> };
 type AuthResponse = { access_token: string; refresh_token: string };
-type AgentMode = 'demo' | 'llm' | 'tools' | 'workflow';
+type AgentMode = 'demo' | 'llm' | 'tools' | 'quantum' | 'workflow';
 
 export default function AgentsView({ auth, setAuth }: { auth: AuthResponse | null; setAuth: Dispatch<SetStateAction<AuthResponse | null>> }) {
   const [mode, setMode] = useState<AgentMode>('demo');
@@ -144,7 +144,7 @@ export default function AgentsView({ auth, setAuth }: { auth: AuthResponse | nul
     const timer = setTimeout(() => controller.abort('Request timed out.'), mode === 'workflow' ? 150000 : 90000);
     try {
       if (!auth) throw new Error('Please sign in with your email first.');
-      const path = mode === 'demo' ? '/agents/chat' : mode === 'llm' ? '/agents/llm-chat' : mode === 'tools' ? '/agents/tool-chat' : '/agents/workflow';
+      const path = mode === 'demo' ? '/agents/chat' : mode === 'llm' ? '/agents/llm-chat' : mode === 'tools' ? '/agents/tool-chat' : mode === 'quantum' ? '/agent/invoke' : '/agents/workflow';
       let response = await agentRequest(path, auth!.access_token, controller.signal);
       if (response.status === 401 && auth) {
         const refreshed = await fetch(`${API_URL}/auth/refresh`, {
@@ -173,7 +173,7 @@ export default function AgentsView({ auth, setAuth }: { auth: AuthResponse | nul
       if (mode === 'workflow' && result.plan && result.execution && result.review) {
         setWorkflow(result);
       } else {
-        setReply((result.thread_id ? `Workflow ID: ${result.thread_id}\n\n` : '') + (result.response || 'Empty response.'));
+        setReply((result.thread_id ? `Workflow ID: ${result.thread_id}\n\n` : '') + (result.response || 'Empty response.') + (result.tools_used?.length ? '\n\nTools used: ' + result.tools_used.join(', ') : ''));
       }
     } catch (reason) {
       setError(controller.signal.aborted ? 'Backend did not respond in time. Render startup or a long AI workflow may be responsible.' : reason instanceof Error ? reason.message : 'API request failed.');
@@ -212,9 +212,11 @@ export default function AgentsView({ auth, setAuth }: { auth: AuthResponse | nul
             <option value="demo">Demo agent</option>
             <option value="llm">LLM agent</option>
             <option value="tools">Tool-calling agent</option>
+            <option value="quantum">Quantum / Unified Agent</option>
             <option value="workflow">Planner–Executor–Reviewer workflow</option>
           </select>
         </label>
+        {mode === 'quantum' && <div className="flex flex-wrap gap-2">{['Run QAOA Max-Cut', 'Run VQE ground state', 'Run quantum Bell circuit'].map(prompt => <button key={prompt} type="button" disabled={busy} onClick={() => setMessage(prompt)} className="rounded border border-cyan-400/40 px-3 py-2 text-sm text-cyan-300">{prompt}</button>)}</div>}
         <label className="block text-sm">Message
           <textarea value={message} onChange={e => setMessage(e.target.value)} maxLength={4000} rows={4} placeholder="Write a message to the agent..." className="mt-2 w-full rounded-lg border border-white/15 bg-[#11151C] p-3 text-white" />
         </label>
