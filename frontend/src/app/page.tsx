@@ -8,6 +8,7 @@ import MlopsView from './MlopsView';
 import LiveApiObservability from './LiveApiObservability';
 import DataEngineeringView from './DataEngineeringView';
 import FinOpsView from './FinOpsView';
+import AiSecurityLab from './AiSecurityLab';
 
 type SharedAuth = { access_token: string; refresh_token: string };
 
@@ -1015,6 +1016,7 @@ function SecurityView({ auth, setAuth }: { auth: SharedAuth | null; setAuth: (va
       </div>}
       {state === 'signed-out' && <p className="text-sm text-amber-200">Public status works without login. Sign in to check your role.</p>}
       {state === 'error' && <p className="text-sm text-amber-200">{message}. This does not mean the account is invalid.</p>}
+      <AiSecurityLab />
       <div className="rounded-xl border border-white/10 bg-white/5 p-5"><h3 className="font-semibold">Security scope</h3><p className="mt-2 text-sm text-slate-400">The UI does not display passwords or access/refresh tokens. Sign-in audit logs are available to admins; MFA and penetration testing are not yet configured or verified.</p></div>
     </section>
   );
