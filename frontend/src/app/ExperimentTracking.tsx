@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import AdapterEvaluationPanel from './AdapterEvaluationPanel';
 
 type Experiment = { id: string; name: string; model_id: string };
 type Run = { id: string; status: string; hyperparameters: Record<string, unknown>; dataset_version: string | null; git_commit_sha: string | null };
@@ -537,6 +538,7 @@ export default function ExperimentTracking({ auth, setAuth, models, role }: { au
       <button type="button" onClick={() => void createExperiment()} disabled={!name.trim() || !modelId} className="rounded bg-cyan-500 px-3 py-2 text-xs text-black disabled:opacity-50">Create experiment</button>
     </div>}
     {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+    <AdapterEvaluationPanel />
     <select aria-label="Select experiment" value={selected} onChange={e => setSelected(e.target.value)} className="w-full rounded border border-white/15 bg-[#11151C] p-2 text-sm">
       <option value="">Select experiment ({experiments.length})</option>
       {experiments.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
