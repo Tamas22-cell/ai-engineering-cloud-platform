@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 
+import RagasEvaluationPanel from './RagasEvaluationPanel';
+
 type DocumentItem = { id: string; filename: string; file_size: number; created_at: string };
 type AskResponse = { answer: string; sources: { id: number; source: string; page: number }[]; verified?: boolean; usage?: { model?: string; input_tokens?: number; output_tokens?: number; total_tokens?: number; estimated_cost_usd?: string | null }; step_timings_ms?: Record<string, number> };
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
@@ -173,6 +175,7 @@ export default function RagView({ onTelemetry, auth, setAuth }: { onTelemetry?: 
         {answer?.step_timings_ms && <div className="mt-4 rounded-lg border border-cyan-500/20 bg-black/20 p-4"><h4 className="font-semibold text-cyan-300">LangGraph agent runtimes · live measurement</h4><div className="mt-3 grid grid-cols-2 gap-3">{(['planner','retriever','synthesizer','reviewer'] as const).map(step => <div key={step} className="rounded-lg bg-white/5 p-3"><div className="text-xs uppercase text-slate-400">{step}</div><div className="text-lg font-semibold">{answer.step_timings_ms?.[step] == null ? 'No data' : `${answer.step_timings_ms[step].toFixed(1)} ms`}</div></div>)}</div><p className="mt-2 text-xs text-slate-400">Measured execution times, not estimates. Tokens and costs are shown below the answer.</p></div>}
         {answer && <div className="mt-4 space-y-3 rounded-lg bg-black/30 p-4 text-sm text-slate-200"><p className="whitespace-pre-wrap">{answer.answer}</p><p className={answer.verified ? 'text-green-300' : 'text-amber-300'}>{answer.verified ? 'Source citations verified' : 'Unverified answer – check the documents'}</p>{answer.usage && <p className="text-xs text-cyan-300">AI tokens · {answer.usage.model ?? "unknown model"} · input: {answer.usage.input_tokens ?? 0} · output: {answer.usage.output_tokens ?? 0} · total: {answer.usage.total_tokens ?? 0}{answer.usage.estimated_cost_usd != null ? ` · estimated cost: ${answer.usage.estimated_cost_usd}` : " · cost not configured"}</p>}<ul className="space-y-1">{(answer.sources ?? []).map(source => <li key={source.id}>[{source.id}] {source.source}, {source.page}. page</li>)}</ul></div>}
       </div>
+      <RagasEvaluationPanel />
       <p role="status" aria-live="polite" className="text-sm text-cyan-300">{busy ? 'Processing...' : message}</p>
     </section>
   );
