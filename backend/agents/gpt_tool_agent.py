@@ -12,6 +12,8 @@ from langgraph.prebuilt import ToolNode
 
 from agents.llm_client import create_huggingface_client, create_llm_client
 from agents.tools.calculator import add_numbers, multiply_numbers
+from agents.qaoa_tool import qaoa_optimize
+from agents.vqe_tool import vqe_optimize
 from core.config import settings
 
 
@@ -140,6 +142,8 @@ TOOLS = [
     add_numbers,
     multiply_numbers,
     inspect_project_github,
+    qaoa_optimize,
+    vqe_optimize,
 ]
 
 TOOL_DEFINITIONS = [
@@ -193,6 +197,21 @@ TOOL_DEFINITIONS = [
         },
         "strict": True,
     },
+
+    {
+        "type": "function",
+        "name": "qaoa_optimize",
+        "description": "Execute the real QAOA algorithm on the built-in three-node Max-Cut problem. The tool takes no arguments; do not claim a two-node problem was solved.",
+        "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+        "strict": True,
+    },
+    {
+        "type": "function",
+        "name": "vqe_optimize",
+        "description": "Execute the real VQE algorithm to estimate the ground-state energy of the built-in two-qubit Hamiltonian. Takes no arguments.",
+        "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+        "strict": True,
+    },
 ]
 
 
@@ -204,6 +223,9 @@ def route_tools(state: MessagesState):
 SYSTEM_INSTRUCTIONS = (
     "You are a helpful AI agent with access to tools. "
     "For arithmetic, select the matching calculator tool and call it once. "
+    "For QAOA or Max-Cut requests call qaoa_optimize. For VQE or ground-state "
+    "energy requests call vqe_optimize. Report the actual tool output and "
+    "state that QAOA uses the built-in three-node problem. "
     "Use multiply_numbers for multiplication and add_numbers for addition. "
     "After receiving a tool result, provide the final answer without "
     "repeating the same call."
