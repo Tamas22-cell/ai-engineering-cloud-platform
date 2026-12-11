@@ -124,6 +124,12 @@ def train(config_path: Path) -> dict:
         "note": "Training loss is not a held-out evaluation metric.",
     }
     (output_dir / "training_metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+    from gpu_worker.adapter_registry import register_adapter, verify_adapter
+    manifest = register_adapter(output_dir)
+    if not verify_adapter(output_dir):
+        raise RuntimeError("Adapter manifest integrity verification failed")
+    metadata["registered_artifacts"] = len(manifest["files"])
+    metadata["manifest_path"] = str(output_dir / "adapter_manifest.json")
     return metadata
 
 
