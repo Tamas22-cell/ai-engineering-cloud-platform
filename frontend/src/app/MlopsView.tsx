@@ -1,5 +1,6 @@
 'use client';
 
+import VllmInferencePanel from './VllmInferencePanel';
 import ExperimentTracking from './ExperimentTracking';
 
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
@@ -289,6 +290,7 @@ export default function MlopsView({ auth, setAuth }: { auth: AuthResponse | null
   }
 
   return <section className="max-w-4xl space-y-5">
+    <VllmInferencePanel />
     <ExperimentTracking auth={auth} setAuth={setAuth} models={models} role={currentUser?.role ?? null} />
     <h2 className="text-xl font-semibold">MLOps / Model Registry</h2>
     <p className="text-sm text-[#9AA3AE]">Public auto-refreshing model list from FastAPI. Sign-in is required to modify models.</p>
