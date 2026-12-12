@@ -152,3 +152,6 @@ from api.quantum import router as quantum_router
 app.include_router(quantum_router)
 app.include_router(unified_agent_router)
 
+
+from api.privacy import router as privacy_router
+app.include_router(privacy_router)
