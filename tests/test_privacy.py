@@ -1,6 +1,6 @@
-﻿import logging
-from backend.privacy.pii_detector import PIIDetector
-from backend.privacy.secure_logger import SecureLogger
+import logging
+from privacy.pii_detector import PIIDetector
+from privacy.secure_logger import SecureLogger
 
 
 def test_email_detection():
