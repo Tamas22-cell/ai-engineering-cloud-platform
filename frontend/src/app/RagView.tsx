@@ -6,6 +6,7 @@ import RagasEvaluationPanel from './RagasEvaluationPanel';
 import PrivacySecurityPanel from './PrivacySecurityPanel';
 import InferencePanel from './InferencePanel';
 import LLMBenchmarkPanel from './LLMBenchmarkPanel';
+import MultiAgentPanel from './MultiAgentPanel';
 import benchmarkReport from './llm_benchmark_report.json';
 import DeepEvalEvaluationPanel from './DeepEvalEvaluationPanel';
 
@@ -144,6 +145,7 @@ export default function RagView({ onTelemetry, auth, setAuth }: { onTelemetry?: 
       <DeepEvalEvaluationPanel />
       <InferencePanel />
       <LLMBenchmarkPanel report={benchmarkReport} />
+      <MultiAgentPanel />
       <PrivacySecurityPanel />
 
       <div className="rounded-xl border border-cyan-500/20 bg-white/5 p-5 space-y-3">

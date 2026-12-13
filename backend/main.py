@@ -155,3 +155,6 @@ app.include_router(unified_agent_router)
 
 from api.privacy import router as privacy_router
 app.include_router(privacy_router)
+
+from api.multi_agent import router as multi_agent_router
+app.include_router(multi_agent_router)
