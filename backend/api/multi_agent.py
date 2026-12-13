@@ -1,7 +1,7 @@
 import structlog
 from agents.postgres_memory import record_workflow_run
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from core.dependencies import get_current_user
@@ -44,6 +44,11 @@ async def multi_agent_run(
     data: MultiAgentRequest,
     user=Depends(get_current_user),
 ):
+    raise HTTPException(
+        status_code=403,
+        detail="Human approval required. Use /approvals/request and /approvals/execute."
+    )
+
     result = await run_multi_agent(data.task)
 
     timings = {

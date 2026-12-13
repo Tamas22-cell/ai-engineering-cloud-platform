@@ -158,3 +158,6 @@ app.include_router(privacy_router)
 
 from api.multi_agent import router as multi_agent_router
 app.include_router(multi_agent_router)
+
+from api.human_in_the_loop import router as approval_router
+app.include_router(approval_router)
