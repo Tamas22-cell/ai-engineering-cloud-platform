@@ -161,3 +161,6 @@ app.include_router(multi_agent_router)
 
 from api.human_in_the_loop import router as approval_router
 app.include_router(approval_router)
+
+from api.model_drift import router as model_drift_router
+app.include_router(model_drift_router)

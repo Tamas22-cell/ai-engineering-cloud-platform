@@ -152,6 +152,11 @@ def main():
     output = Path(__file__).resolve().parent
     output = output / "llm_benchmark_report.json"
 
+    baseline = output.with_name("llm_benchmark_previous.json")
+
+    if output.exists():
+        baseline.write_bytes(output.read_bytes())
+
     output.write_text(
         json.dumps(report, indent=2),
         encoding="utf-8",
@@ -159,6 +164,25 @@ def main():
 
     print(f"\nReport saved: {output}")
 
+
+
+    if baseline.exists():
+        from agents.performance_drift import compare_performance
+
+        try:
+            drift = compare_performance(baseline, output)
+
+            drift_path = output.with_name("performance_drift_report.json")
+            drift_path.write_text(
+                json.dumps(drift, indent=2),
+                encoding="utf-8",
+            )
+
+            print(f"Performance Drift: {drift['status']}")
+            print(f"Drift report saved: {drift_path}")
+
+        except ValueError as exc:
+            print(f"Drift comparison skipped: {exc}")
 
 if __name__ == "__main__":
     main()
