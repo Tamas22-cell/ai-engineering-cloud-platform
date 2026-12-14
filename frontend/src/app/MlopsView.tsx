@@ -1,6 +1,7 @@
 'use client';
 
 import ModelDriftPanel from './ModelDriftPanel';
+import PromptManagementPanel from './PromptManagementPanel';
 import VllmInferencePanel from './VllmInferencePanel';
 import ExperimentTracking from './ExperimentTracking';
 
@@ -69,10 +70,10 @@ export default function MlopsView({ auth, setAuth }: { auth: AuthResponse | null
     return () => { cancelled = true; };
   }, [auth]);
 
-  async function authorizedGet(path: string): Promise<Response> {
+  async function authorizedGet(path: string, options: RequestInit = {}): Promise<Response> {
     if (!auth) throw new Error('Jelentkezz be az Agents vagy a RAG oldalon.');
     const request = (accessToken: string) => fetchWithTimeout(`${API}${path}`, {
-      headers: { Authorization: `Bearer ${accessToken}` }, cache: 'no-store',
+      ...options, headers: { ...Object.fromEntries(new Headers(options.headers).entries()), Authorization: `Bearer ${accessToken}` }, cache: 'no-store',
     });
     let response = await request(auth.access_token);
     if (response.status === 401) {
@@ -293,6 +294,7 @@ export default function MlopsView({ auth, setAuth }: { auth: AuthResponse | null
   return <section className="max-w-4xl space-y-5">
     <VllmInferencePanel />
     {auth && <ModelDriftPanel authorizedGet={authorizedGet} />}
+    {auth && <PromptManagementPanel authorizedGet={authorizedGet} />}
     <ExperimentTracking auth={auth} setAuth={setAuth} models={models} role={currentUser?.role ?? null} />
     <h2 className="text-xl font-semibold">MLOps / Model Registry</h2>
     <p className="text-sm text-[#9AA3AE]">Public auto-refreshing model list from FastAPI. Sign-in is required to modify models.</p>

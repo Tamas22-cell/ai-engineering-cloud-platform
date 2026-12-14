@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from unittest.mock import AsyncMock, patch
 
 from agents import approval_gate as gate
@@ -27,7 +27,7 @@ class TestApprovalGate(unittest.IsolatedAsyncioTestCase):
 
         result = await gate.execute_approved_workflow("id", "user")
 
-        run.assert_awaited_once_with("Approved task")
+        run.assert_awaited_once_with("Approved task", user_id="user")
         self.assertTrue(result["approval_consumed"])
 
     @patch.object(gate, "run_multi_agent", new_callable=AsyncMock)

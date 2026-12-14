@@ -23,7 +23,7 @@ async def execute_approved_workflow(
         )
 
     result = await run_multi_agent(
-        approval["task"]
+        approval["task"], user_id=user_id
     )
 
     return {

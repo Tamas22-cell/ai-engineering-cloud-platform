@@ -19,6 +19,8 @@ AGENTS = {
 
 
 class OrchestrationState(TypedDict):
+    user_id: str | None
+    prompt_versions: dict
     run_id: str
     task: str
     selected_agents: list[str]
@@ -79,14 +81,13 @@ async def supervisor(state: OrchestrationState):
     }
 
 
-async def run_specialist(name: str, task: str):
+async def run_specialist(name: str, task: str, prepared: dict | None = None):
     start = perf_counter()
 
     try:
         answer = await asyncio.wait_for(
             generate_response(
-                f"Role: {AGENTS[name]}\n"
-                f"Task: {task}",
+                prepared["prompt"] if prepared else f"Role: {AGENTS[name]}\nTask: {task}",
                 max_output_tokens=500,
             ),
             timeout=60,
@@ -102,6 +103,8 @@ async def run_specialist(name: str, task: str):
 
     return {
         "agent": name,
+        "prompt_version": prepared["version"] if prepared else None,
+        "prompt_checksum": prepared["checksum"] if prepared else None,
         "answer": answer,
         "status": status,
         "error": error,
@@ -113,7 +116,7 @@ async def run_specialist(name: str, task: str):
 
 async def parallel_execution(state: OrchestrationState):
     results = await asyncio.gather(*[
-        run_specialist(name, state["task"])
+        run_specialist(name, state["task"], state.get("prompt_versions", {}).get(name))
         for name in state["selected_agents"]
     ])
 
@@ -198,11 +201,22 @@ graph.add_edge("synthesis", END)
 multi_agent_graph = graph.compile()
 
 
-async def run_multi_agent(task: str):
+async def run_multi_agent(task: str, user_id: str | None = None):
     start = perf_counter()
 
+    from agents.prompt_resolver import prepare_agent_prompt
+
+    prepared = {}
+
+    for name, role in AGENTS.items():
+        prepared[name] = await prepare_agent_prompt(
+            user_id, f"{name}_agent", role, task
+        )
+
     result = await multi_agent_graph.ainvoke({
+        "prompt_versions": prepared,
         "run_id": str(uuid4()),
+        "user_id": user_id,
         "task": task,
         "selected_agents": [],
         "results": {},
