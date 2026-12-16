@@ -61,7 +61,7 @@ def noise(error_rate: float = Query(0.05, ge=0, le=0.3)):
 
 from pydantic import BaseModel, Field
 from langchain_core.messages import HumanMessage
-from agents.ollama_quantum_agent import ollama_quantum_agent
+from agents.ollama_quantum_agent import ollama_quantum_agent, QUANTUM_MODEL
 
 
 class QuantumAgentRequest(BaseModel):
@@ -83,7 +83,7 @@ async def quantum_agent(request: QuantumAgentRequest):
 
     return {
         "status": "success",
-        "model": "qwen3:8b",
+        "model": QUANTUM_MODEL,
         "answer": result["messages"][-1].content,
         "tools_used": [
             m.name for m in result["messages"]
