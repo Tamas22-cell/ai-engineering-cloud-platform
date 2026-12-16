@@ -1,4 +1,4 @@
-from agents.vqe_tool import vqe_optimize
+﻿from agents.vqe_tool import vqe_optimize
 from agents.qaoa_tool import qaoa_optimize
 from langgraph.prebuilt import ToolNode
 from langgraph.graph import StateGraph, START, END, MessagesState
@@ -9,7 +9,9 @@ from agents.tools.calculator import add_numbers
 
 from agents.quantum_tool import quantum_bell
 
-tools = [add_numbers, quantum_bell, qaoa_optimize, vqe_optimize]
+from agents.quantum_ai_tools import quantum_ai_tools
+
+tools = [add_numbers, quantum_bell, qaoa_optimize, vqe_optimize] + quantum_ai_tools
 tool_node = ToolNode(tools)
 
 
@@ -63,3 +65,4 @@ graph.add_conditional_edges("agent", route_tools)
 graph.add_edge("tools", "agent")
 
 tool_agent = graph.compile()
+
