@@ -5,6 +5,10 @@ import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } 
 import RagasEvaluationPanel from './RagasEvaluationPanel';
 import PrivacySecurityPanel from './PrivacySecurityPanel';
 import InferencePanel from './InferencePanel';
+import LLMBenchmarkPanel from './LLMBenchmarkPanel';
+import MultiAgentPanel from './MultiAgentPanel';
+import HumanApprovalPanel from './HumanApprovalPanel';
+import benchmarkReport from './llm_benchmark_report.json';
 import DeepEvalEvaluationPanel from './DeepEvalEvaluationPanel';
 
 type DocumentItem = { id: string; filename: string; file_size: number; created_at: string };
@@ -141,6 +145,9 @@ export default function RagView({ onTelemetry, auth, setAuth }: { onTelemetry?: 
       <RagasEvaluationPanel />
       <DeepEvalEvaluationPanel />
       <InferencePanel />
+      <LLMBenchmarkPanel report={benchmarkReport} />
+      <MultiAgentPanel />
+      {auth && <HumanApprovalPanel request={request} />}
       <PrivacySecurityPanel />
 
       <div className="rounded-xl border border-cyan-500/20 bg-white/5 p-5 space-y-3">

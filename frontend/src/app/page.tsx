@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import RagView from './RagView';
 import AgentsView from './AgentsView';
 import MlopsView from './MlopsView';
+import QuantumView from './QuantumView';
 import LiveApiObservability from './LiveApiObservability';
 import DataEngineeringView from './DataEngineeringView';
 import FinOpsView from './FinOpsView';
@@ -28,6 +29,7 @@ const navItems = [
   { id: 'agents', label: 'Agents', icon: '⚡' },
   { id: 'rag', label: 'RAG', icon: '📚' },
   { id: 'mlops', label: 'MLOps', icon: '🧪' },
+  { id: 'quantum', label: 'Quantum AI', icon: '⚛️' },
   { id: 'data', label: 'Data Eng', icon: '🔄' },
   { id: 'devops', label: 'DevOps', icon: '🚀' },
   { id: 'infra', label: 'Infrastructure', icon: '☁️' },
@@ -154,6 +156,7 @@ export default function HomePage() {
         </header>
 
         <main className="flex-1 p-4 md:p-6 overflow-auto">
+          {active === 'quantum' && <QuantumView auth={auth} setAuth={setAuth} />}
           {active === 'overview' && <OverviewView onNavigate={setActive} auth={auth} />}
           {active === 'agents' && authRestored && <AgentsView auth={auth} setAuth={setAuth} />}
           {active === 'rag' && authRestored && (
@@ -1021,5 +1024,6 @@ function SecurityView({ auth, setAuth }: { auth: SharedAuth | null; setAuth: (va
     </section>
   );
 }
+
 
 

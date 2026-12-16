@@ -155,3 +155,15 @@ app.include_router(unified_agent_router)
 
 from api.privacy import router as privacy_router
 app.include_router(privacy_router)
+
+from api.multi_agent import router as multi_agent_router
+app.include_router(multi_agent_router)
+
+from api.human_in_the_loop import router as approval_router
+app.include_router(approval_router)
+
+from api.model_drift import router as model_drift_router
+app.include_router(model_drift_router)
+
+from api.prompt_management import router as prompt_management_router
+app.include_router(prompt_management_router)
