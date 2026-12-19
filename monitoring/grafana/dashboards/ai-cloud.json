@@ -1,0 +1,196 @@
+{
+    "version":  1,
+    "time":  {
+                 "to":  "now",
+                 "from":  "now-1h"
+             },
+    "templating":  {
+                       "list":  [
+                                    {
+                                        "query":  "prometheus",
+                                        "name":  "DS_PROMETHEUS",
+                                        "type":  "datasource"
+                                    }
+                                ]
+                   },
+    "uid":  "ai-cloud-production-monitoring",
+    "title":  "AI Cloud Production Monitoring",
+    "refresh":  "15s",
+    "schemaVersion":  39,
+    "panels":  [
+                   {
+                       "id":  1,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "ms"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  0,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  0
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "histogram_quantile(0.95,sum by(le)(rate(ai_cloud_http_request_duration_seconds_bucket{job=\"ai-engineering-cloud\"}[5m])))*1000"
+                                       }
+                                   ],
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "dg7o5jmqcm9z4c"
+                                      },
+                       "title":  "P95 Latency",
+                       "type":  "timeseries"
+                   },
+                   {
+                       "id":  2,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "reqps"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  0,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  12
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "sum(rate(ai_cloud_http_requests_total{job=\"ai-engineering-cloud\"}[5m]))"
+                                       }
+                                   ],
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "dg7o5jmqcm9z4c"
+                                      },
+                       "title":  "Request Rate",
+                       "type":  "timeseries"
+                   },
+                   {
+                       "id":  3,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "percent"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  8,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  0
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "100*(sum(rate(ai_cloud_http_requests_total{job=\"ai-engineering-cloud\",status=~\"5..\"}[5m])) or vector(0))/sum(rate(ai_cloud_http_requests_total{job=\"ai-engineering-cloud\"}[5m]))"
+                                       }
+                                   ],
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "dg7o5jmqcm9z4c"
+                                      },
+                       "title":  "HTTP 5xx Error Rate",
+                       "type":  "timeseries"
+                   },
+                   {
+                       "id":  4,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "percent"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  8,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  12
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "rate(process_cpu_seconds_total{job=\"ai-engineering-cloud\"}[5m])*100"
+                                       }
+                                   ],
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "dg7o5jmqcm9z4c"
+                                      },
+                       "title":  "CPU Usage",
+                       "type":  "timeseries"
+                   },
+                   {
+                       "id":  5,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "bytes"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  16,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  0
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "process_resident_memory_bytes{job=\"ai-engineering-cloud\"}"
+                                       }
+                                   ],
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "dg7o5jmqcm9z4c"
+                                      },
+                       "title":  "RAM Usage",
+                       "type":  "timeseries"
+                   },
+                   {
+                       "id":  6,
+                       "fieldConfig":  {
+                                           "defaults":  {
+                                                            "unit":  "none"
+                                                        },
+                                           "overrides":  [
+
+                                                         ]
+                                       },
+                       "gridPos":  {
+                                       "y":  16,
+                                       "w":  12,
+                                       "h":  8,
+                                       "x":  12
+                                   },
+                       "targets":  [
+                                       {
+                                           "refId":  "A",
+                                           "expr":  "up{job=\"ai-engineering-cloud\"}"
+                                       }
+                                   ],
+                       "datasource":  {
+                                          "type":  "prometheus",
+                                          "uid":  "dg7o5jmqcm9z4c"
+                                      },
+                       "title":  "Backend Availability",
+                       "type":  "timeseries"
+                   }
+               ]
+}

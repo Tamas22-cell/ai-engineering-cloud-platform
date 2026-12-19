@@ -1,0 +1,59 @@
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: ai-cloud-prometheus
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+      - "${PROMETHEUS_TOKEN_FILE:?Set token file path}:/run/secrets/prometheus_token:ro"
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=256MB
+    networks:
+      - monitoring
+
+  grafana:
+    image: grafana/grafana:12.3.0
+    container_name: ai-cloud-grafana
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3030:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks:
+      - monitoring
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    container_name: ai-cloud-alertmanager
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9093:9093"
+    volumes:
+      - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+    networks:
+      - monitoring
+
+volumes:
+  prometheus_data:
+    external: true
+    name: ${PROMETHEUS_VOLUME:-ai-cloud-prometheus-data}
+  grafana_data:
+    external: true
+    name: ai-cloud-grafana-data
+  alertmanager_data:
+    external: true
+    name: ai-cloud-alertmanager-data
+
+networks:
+  monitoring:
+    external: true
+    name: ai-cloud-monitoring

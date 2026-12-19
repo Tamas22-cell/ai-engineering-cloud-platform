@@ -167,3 +167,32 @@ app.include_router(model_drift_router)
 
 from api.prompt_management import router as prompt_management_router
 app.include_router(prompt_management_router)
+
+from core.prometheus_metrics import router as prometheus_router
+app.include_router(prometheus_router)
+
+from core.prometheus_metrics import record_request
+
+
+@app.middleware("http")
+async def prometheus_monitoring(request: Request, call_next):
+    start = perf_counter()
+    status = 500
+
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        if request.url.path != "/metrics":
+            route = getattr(
+                request.scope.get("route"),
+                "path",
+                "unmatched",
+            )
+            record_request(
+                request.method,
+                route,
+                status,
+                perf_counter() - start,
+            )
