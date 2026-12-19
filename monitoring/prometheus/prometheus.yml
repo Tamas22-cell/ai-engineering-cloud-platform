@@ -1,4 +1,4 @@
-﻿global:
+global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
@@ -9,4 +9,12 @@ scrape_configs:
       type: Bearer
       credentials_file: /run/secrets/prometheus_token
     static_configs:
-      - targets: ["host.docker.internal:8001"]
+      - targets: ["host.docker.internal:8000"]
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["ai-cloud-alertmanager:9093"]
+
+rule_files:
+  - /etc/prometheus/alerts.yml

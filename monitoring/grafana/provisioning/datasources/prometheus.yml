@@ -1,0 +1,10 @@
+﻿apiVersion: 1
+
+datasources:
+  - name: prometheus
+    type: prometheus
+    uid: dg7o5jmqcm9z4c
+    access: proxy
+    url: http://ai-cloud-prometheus:9090
+    isDefault: true
+    editable: false
