@@ -1,4 +1,4 @@
-﻿from api.unified_agent import router as unified_agent_router
+from api.unified_agent import router as unified_agent_router
 from api.rag import router as rag_router
 from api.agents import router as agents_router
 from api.finops import router as finops_router
@@ -106,8 +106,16 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "Accept",
+        "X-Request-ID",
+        "X-Monitoring-Key",
+    ],
+    expose_headers=["X-Request-ID", "Retry-After"],
+    max_age=600,
 )
 
 app.include_router(health_router)

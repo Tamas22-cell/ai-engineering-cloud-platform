@@ -15,7 +15,7 @@ from models.ml_experiment import MLExperiment, MLExperimentRun, MLExperimentMetr
 from models.model_registry import RegisteredModel
 from models.audit_log import AuditLog
 
-router = APIRouter(prefix="/mlops/experiments", tags=["MLOps Experiments"])
+router = APIRouter(dependencies=[Depends(require_role("admin", "developer", "viewer"))], prefix="/mlops/experiments", tags=["MLOps Experiments"])
 
 
 class ExperimentCreate(BaseModel):

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from core.dependencies import get_current_user
+from core.rbac import require_role
 from core.rate_limit import rate_limit
 
 from agents.approval_store import (
@@ -46,7 +47,7 @@ class ExecutionRequest(BaseModel):
 )
 async def request_approval(
     data: ApprovalRequest,
-    user=Depends(get_current_user),
+    user=Depends(require_role("admin", "developer")),
 ):
     result = await save_approval(data.task, str(user.id))
     await save_audit_event("approval_requested", str(user.id))
@@ -66,7 +67,7 @@ async def approval_history(
 )
 async def approval_decision(
     data: ApprovalDecision,
-    user=Depends(get_current_user),
+    user=Depends(require_role("admin", "developer")),
 ):
     await initialize_store()
 
@@ -96,7 +97,7 @@ async def approval_decision(
 )
 async def execute_workflow(
     data: ExecutionRequest,
-    user=Depends(get_current_user),
+    user=Depends(require_role("admin", "developer")),
 ):
     await initialize_store()
 

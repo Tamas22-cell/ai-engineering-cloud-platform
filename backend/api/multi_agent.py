@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from core.dependencies import get_current_user
+from core.rbac import require_role
 from core.rate_limit import rate_limit
 from agents.multi_agent_orchestrator import (
     AGENTS,
@@ -42,7 +43,7 @@ async def multi_agent_status(
 )
 async def multi_agent_run(
     data: MultiAgentRequest,
-    user=Depends(get_current_user),
+    user=Depends(require_role("admin", "developer")),
 ):
     raise HTTPException(
         status_code=403,
