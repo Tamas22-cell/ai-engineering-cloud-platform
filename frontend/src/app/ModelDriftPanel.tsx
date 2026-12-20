@@ -1,6 +1,7 @@
 ﻿"use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import DriftMeasurementForm from "./DriftMeasurementForm";
 import DriftHistoryChart from "./DriftHistoryChart";
 
 type Metric = {
@@ -34,7 +35,7 @@ type History = {
 };
 
 type Props = {
-  authorizedGet: (path: string) => Promise<Response>;
+  authorizedGet: (path: string, options?:RequestInit) => Promise<Response>;
 };
 
 export default function ModelDriftPanel({
@@ -44,6 +45,9 @@ export default function ModelDriftPanel({
   const [model, setModel] = useState(
     "Qwen/Qwen2.5-0.5B-Instruct"
   );
+  const [appliedModel,setAppliedModel]=useState(model);
+  const [revision,setRevision]=useState(0);
+  const [loaded,setLoaded]=useState(false);
   const [history, setHistory] = useState<History[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -53,34 +57,29 @@ export default function ModelDriftPanel({
   function statusColor(status: string) {
     if (status === "CRITICAL") return "text-red-400";
     if (status === "WARNING") return "text-amber-400";
-    return "text-emerald-400";
+    return status === "STABLE" ? "text-emerald-400" : "text-slate-400";
   }
 
-  async function refresh() {
-    setBusy(true);
-    setError("");
-    setHistory([]);
-
-    try {
-      const response = await authorizedGet(
-        `/model-drift/history?model_name=${encodeURIComponent(model.trim())}`
-      );
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      setHistory(await response.json());
-
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Request failed"
-      );
-    } finally {
-      setBusy(false);
+  useEffect(()=>{
+    let cancelled=false;
+    setBusy(true);setError('');setHistory([]);setLoaded(false);
+    async function load(){
+      try{
+        const response=await authorizedGet('/model-drift/history?model_name='+encodeURIComponent(appliedModel)+'&limit=50');
+        if(!response.ok)throw Error('Drift history HTTP '+response.status);
+        const data=await response.json();
+        if(!Array.isArray(data))throw Error('Invalid history response');
+        if(!cancelled){setHistory(data);setLoaded(true);}
+      }catch(e){if(!cancelled)setError(e instanceof Error?e.message:'Request failed');}
+      finally{if(!cancelled)setBusy(false);}
     }
+    void load();
+    return ()=>{cancelled=true;};
+  },[authorizedGet,appliedModel,revision]);
+
+  function refresh(){
+    if(!model.trim()||model.trim().length>200)return;
+    setAppliedModel(model.trim());setRevision(n=>n+1);
   }
 
   return (
@@ -101,14 +100,14 @@ export default function ModelDriftPanel({
           disabled={busy}
           onChange={e => {
             setModel(e.target.value);
-            setHistory([]);
+            setHistory([]);setLoaded(false);setError('');
           }}
           className="flex-1 rounded-lg bg-black/30 border border-slate-700 p-3 text-white"
           placeholder="Model name"
         />
 
         <button
-          disabled={busy || !model.trim()}
+          disabled={busy || !model.trim() || model.trim().length>200}
           onClick={refresh}
           className="rounded-lg bg-cyan-700 px-4 py-2 text-white disabled:opacity-40"
         >
@@ -137,7 +136,7 @@ export default function ModelDriftPanel({
           <p className={`text-xl font-bold ${
             report ? statusColor(report.status) : "text-slate-400"
           }`}>
-            {report?.status ?? "NO DATA"}
+            {report?.status ?? (busy ? "LOADING" : error ? "UNAVAILABLE" : loaded ? "NO RECORDS" : "NOT LOADED")}
           </p>
         </div>
 
@@ -153,7 +152,7 @@ export default function ModelDriftPanel({
 
       {!report && (
         <p className="text-sm text-slate-400">
-          Load stored measurements to inspect model drift.
+          {error ? 'History unavailable; no health conclusion can be drawn.' : loaded ? 'No stored measurements for this model and account. Record measured baseline and current values below.' : busy ? 'Loading stored drift history…' : 'Refresh to load measurements for the selected model.'}
         </p>
       )}
 
@@ -212,6 +211,7 @@ export default function ModelDriftPanel({
         </div>
       ))}
 
+      <DriftMeasurementForm key={model.trim()} model={model} request={authorizedGet} disabled={busy} onSaved={refresh} />
       <DriftHistoryChart history={history} />
 
       <h3 className="font-semibold text-cyan-300">
