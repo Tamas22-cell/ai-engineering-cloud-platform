@@ -1,5 +1,6 @@
 'use client';
 import { useState, useRef } from 'react';
+import DeepEvalScoreChart from './DeepEvalScoreChart';
 
 const keys = ['faithfulness', 'answer_relevancy', 'hallucination'] as const;
 type Metric = typeof keys[number];
@@ -52,6 +53,7 @@ export default function DeepEvalEvaluationPanel() {
     <h3 className="font-semibold text-cyan-300">DeepEval Evaluation Lab</h3>
     <p className="text-sm text-slate-400">Recorded local benchmark by default. Optional JSON import stays in the browser. Hallucination score direction depends on the installed DeepEval version; the recorded run uses higher-is-better semantics.</p>
     <label className="block text-sm">DeepEval report (JSON)<input type="file" accept=".json,application/json" className="mt-2 block w-full text-sm" onChange={e => { void load(e.target.files?.[0]); }} /></label>
+    <DeepEvalScoreChart scores={report?.metrics ?? baseline} questions={report?.results} imported={report!==null} />
     {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
     {!report && <div className="space-y-3">
       <p className="text-sm font-semibold">Recorded local benchmark · 2026-12-11</p>

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import AdapterEvaluationPanel from './AdapterEvaluationPanel';
+import ModelComparisonChart from './ModelComparisonChart';
 
 type Experiment = { id: string; name: string; model_id: string };
 type Run = { id: string; status: string; hyperparameters: Record<string, unknown>; dataset_version: string | null; git_commit_sha: string | null };
@@ -605,6 +606,7 @@ export default function ExperimentTracking({ auth, setAuth, models, role }: { au
           <span className="text-xs text-slate-400">Befejezett runs rangsora MAE szerint (kisebb a jobb)</span>
         </div>
         {comparisonWarning && <p role="alert" className="text-xs text-amber-200">{comparisonWarning}</p>}
+        {comparison.length > 0 && <ModelComparisonChart runs={comparison} />}
         {comparison.length > 0 && <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead><tr className="border-b border-white/10"><th className="p-2">Rang</th><th className="p-2">Run ID</th><th className="p-2">Dataset</th><th className="p-2">MAE</th><th className="p-2">RMSE</th><th className="p-2">R²</th></tr></thead>
