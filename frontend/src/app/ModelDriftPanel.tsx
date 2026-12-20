@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { useState } from "react";
+import DriftHistoryChart from "./DriftHistoryChart";
 
 type Metric = {
   metric: string;
@@ -210,6 +211,8 @@ export default function ModelDriftPanel({
           </span>
         </div>
       ))}
+
+      <DriftHistoryChart history={history} />
 
       <h3 className="font-semibold text-cyan-300">
         Drift History
