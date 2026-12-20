@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from core.dependencies import get_current_user
 from core.rbac import require_role
@@ -111,6 +111,14 @@ class CompareRequest(BaseModel):
     version_b: int = Field(ge=1)
     role: str = Field(min_length=1, max_length=2000)
     task: str = Field(min_length=1, max_length=10000)
+
+    @model_validator(mode="after")
+    def validate_comparison(self):
+        if self.version_a == self.version_b:
+            raise ValueError("Comparison requires distinct prompt versions")
+        if not self.role.strip() or not self.task.strip():
+            raise ValueError("Role and task must not be blank")
+        return self
 
 
 @router.post(
