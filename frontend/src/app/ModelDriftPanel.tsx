@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import DriftMeasurementForm from "./DriftMeasurementForm";
+import PerformanceDriftImport from "./PerformanceDriftImport";
 import DriftHistoryChart from "./DriftHistoryChart";
 
 type Metric = {
@@ -211,6 +212,7 @@ export default function ModelDriftPanel({
         </div>
       ))}
 
+      <PerformanceDriftImport key={model.trim()} model={model} />
       <DriftMeasurementForm key={model.trim()} model={model} request={authorizedGet} disabled={busy} onSaved={refresh} />
       <DriftHistoryChart history={history} />
 
