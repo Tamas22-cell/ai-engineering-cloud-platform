@@ -7,7 +7,19 @@ resource "kubernetes_deployment_v1" "backend" {
   }
 
   spec {
-    replicas = 1
+    replicas                  = 1
+    revision_history_limit    = 5
+    progress_deadline_seconds = 300
+    min_ready_seconds         = 10
+
+    strategy {
+      type = "RollingUpdate"
+
+      rolling_update {
+        max_surge       = "1"
+        max_unavailable = "0"
+      }
+    }
 
     selector {
       match_labels = {
@@ -24,6 +36,7 @@ resource "kubernetes_deployment_v1" "backend" {
 
       spec {
         automount_service_account_token = false
+        termination_grace_period_seconds = 60
         enable_service_links            = false
 
         container {
@@ -53,6 +66,16 @@ resource "kubernetes_deployment_v1" "backend" {
             }
           }
 
+          startup_probe {
+            http_get {
+              path = "/health/live"
+              port = "http"
+            }
+            period_seconds    = 5
+            failure_threshold = 30
+            timeout_seconds   = 3
+          }
+
           readiness_probe {
             http_get {
               path = "/health/ready"
@@ -61,6 +84,8 @@ resource "kubernetes_deployment_v1" "backend" {
 
             initial_delay_seconds = 10
             period_seconds        = 15
+            timeout_seconds       = 5
+            failure_threshold     = 3
           }
 
           liveness_probe {
@@ -71,6 +96,8 @@ resource "kubernetes_deployment_v1" "backend" {
 
             initial_delay_seconds = 15
             period_seconds        = 20
+            timeout_seconds       = 3
+            failure_threshold     = 3
           }
 
           resources {
