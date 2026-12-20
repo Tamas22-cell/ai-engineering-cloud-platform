@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent, type Dispatch, type SetStateAction } from 'react';
+import WorkflowStageChart from './WorkflowStageChart';
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
 type ChatResponse = { response: string; thread_id?: string; plan?: string; execution?: string; review?: string; duration_ms?: number; step_timings_ms?: Record<string, number> };
@@ -260,6 +261,7 @@ export default function AgentsView({ auth, setAuth }: { auth: AuthResponse | nul
   <option value="timeout">Timeout</option>
 </select>
 
+        {auth && !runsError && runs.length > 0 && <WorkflowStageChart runs={runs} />}
         {!runsError && runs.length > 0 && (() => {
           const recent = [...runs].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()).slice(-12);
           const maxDuration = Math.max(1, ...recent.map(run => run.duration_ms));
