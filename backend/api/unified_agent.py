@@ -8,14 +8,21 @@ from core.dependencies import get_current_user
 from core.rate_limit import rate_limit
 from fastapi import APIRouter, HTTPException, Depends
 from langchain_core.messages import HumanMessage
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 router = APIRouter(prefix="/agent", tags=["Unified AI Agent"])
 logger = logging.getLogger(__name__)
 
 
 class AgentRequest(BaseModel):
-    message: str
+    message: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("message")
+    @classmethod
+    def reject_blank_message(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Message must not be blank")
+        return value
 
 
 async def require_agent_access(
