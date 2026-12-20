@@ -52,6 +52,12 @@ const navItems = [
 
 export default function HomePage() {
   const [active, setActive] = useState('overview');
+  const [menuOpen, setMenuOpen] = useState(false);
+  function navigate(page: string) {
+    if (!navItems.some(item => item.id === page)) return;
+    setActive(page);
+    setMenuOpen(false);
+  }
   const [auth, setAuth] = useState<SharedAuth | null>(null);
   const [authRestored, setAuthRestored] = useState(false);
 
@@ -128,11 +134,14 @@ export default function HomePage() {
           </div>
         </div>
 
-        <nav className="flex-1 p-3 grid grid-cols-2 sm:grid-cols-3 md:block gap-1">
+        <button type="button" className="m-3 rounded-lg border border-white/15 p-3 text-left text-sm md:hidden" aria-expanded={menuOpen} aria-controls="workspace-navigation" onClick={() => setMenuOpen(open => !open)}>{menuOpen ? "Hide" : "Show"} dashboards · {navItems.length}</button>
+        <nav id="workspace-navigation" aria-label="Workspace dashboards" className={`${menuOpen ? "grid" : "hidden"} flex-1 p-3 grid-cols-2 sm:grid-cols-3 md:block gap-1`}>
           {navItems.map((item) => (
             <button
               key={item.id}
-              onClick={() => setActive(item.id)}
+              type="button"
+              aria-current={active === item.id ? "page" : undefined}
+              onClick={() => navigate(item.id)}
               className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
                 active === item.id
                   ? 'bg-white/10 text-white'
@@ -154,21 +163,22 @@ export default function HomePage() {
       </aside>
 
       {/* Main */}
-      <div className="flex-1 flex flex-col">
-        <header className="h-14 border-b border-white/5 flex items-center justify-between px-6 bg-[#0B0E13]/80 backdrop-blur">
+      <div className="min-w-0 flex-1 flex flex-col">
+        <header className="min-h-14 gap-2 border-b border-white/5 flex items-center justify-between px-4 py-2 md:px-6 bg-[#0B0E13]/80 backdrop-blur">
           <h1 className="text-lg font-semibold capitalize">
-            {active.replace('-', ' ')}
+            {navItems.find(item => item.id === active)?.label ?? 'Overview'}
           </h1>
 
           <div className="flex items-center gap-4 text-sm text-[#9AA3AE]">
-            <span>AI Engineering workspace</span>
+            <span className="hidden sm:inline">AI Engineering workspace</span>
             <div className="w-8 h-8 rounded-full bg-gradient-to-br from-cyan-400 to-violet-500" />
           </div>
         </header>
 
-        <main className="flex-1 p-4 md:p-6 overflow-auto">
+        <main id="workspace-content" className="min-w-0 flex-1 p-4 md:p-6 overflow-auto">
+          {!authRestored && ['agents', 'rag', 'mlops', 'finops', 'agent-control', 'governance'].includes(active) && <p role="status" className="text-sm text-slate-400">Restoring session…</p>}
           {active === 'quantum' && <QuantumView auth={auth} setAuth={setAuth} />}
-          {active === 'overview' && <OverviewView onNavigate={setActive} auth={auth} />}
+          {active === 'overview' && <OverviewView onNavigate={navigate} auth={auth} />}
           {active === 'agents' && authRestored && <AgentsView auth={auth} setAuth={setAuth} />}
           {active === 'rag' && authRestored && (
             <RagView onTelemetry={setRagTelemetry} auth={auth} setAuth={setAuth} />
@@ -189,20 +199,20 @@ export default function HomePage() {
             <ObservabilityView telemetry={ragTelemetry} auth={auth} />
           )}
           {active === 'finops' && authRestored && (
-            <FinOpsView auth={auth} onNavigate={setActive} />
+            <FinOpsView auth={auth} onNavigate={navigate} />
           )}
           {active === 'security' && (
             <SecurityView auth={auth} setAuth={setAuth} />
           )}
-          {active === 'skills' && <SkillsView onNavigate={setActive} auth={auth} />}
+          {active === 'skills' && <SkillsView onNavigate={navigate} auth={auth} />}
           {active === 'performance' && <PerformanceView />}
           {active === 'quality' && <QualityView />}
           {active === 'recovery' && <RecoveryView />}
           {active === 'readiness' && <ReadinessView />}
-          {active === 'llmops' && <LlmOpsView onNavigate={setActive} />}
-          {active === 'agent-control' && authRestored && <AgentControlView auth={auth} onNavigate={setActive} />}
-          {active === 'governance' && authRestored && <GovernanceView auth={auth} onNavigate={setActive} />}
-          {active === 'automation' && <AutomationView onNavigate={setActive} />}
+          {active === 'llmops' && <LlmOpsView onNavigate={navigate} />}
+          {active === 'agent-control' && authRestored && <AgentControlView auth={auth} onNavigate={navigate} />}
+          {active === 'governance' && authRestored && <GovernanceView auth={auth} onNavigate={navigate} />}
+          {active === 'automation' && <AutomationView onNavigate={navigate} />}
         </main>
       </div>
     </div>

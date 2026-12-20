@@ -7,7 +7,8 @@ def compare_quality(
     max_drop: float = 0.05,
 ) -> dict:
 
-    if not math.isfinite(max_drop) or not 0 <= max_drop <= 1:
+    if (not isinstance(max_drop, (int, float)) or isinstance(max_drop, bool)
+            or not math.isfinite(max_drop) or not 0 <= max_drop <= 1):
         raise ValueError("Invalid regression threshold")
 
     required_metadata = (

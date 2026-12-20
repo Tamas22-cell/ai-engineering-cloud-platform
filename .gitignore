@@ -58,3 +58,8 @@ logs/
 # Local
 .env.local
 .env.*.local
+
+# Database backups (never commit database contents)
+/backups/
+*.dump
+*.dump.sha256
