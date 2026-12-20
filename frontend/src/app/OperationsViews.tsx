@@ -1,5 +1,6 @@
 'use client';
 
+import { useState, useRef, useEffect } from 'react';
 import type { ReactNode } from 'react';
 import LLMBenchmarkPanel from './LLMBenchmarkPanel';
 import VllmInferencePanel from './VllmInferencePanel';
@@ -62,9 +63,47 @@ export function GovernanceView({ auth, onNavigate }: Props) {
   </div>;
 }
 
+function IntegrationCheck() {
+  const [result, setResult] = useState<{ redis: string; langfuse: string; checkedAt: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => { const request = pending.current; pending.current = null; request?.abort(); }, []);
+  async function check() {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true); setError(''); setResult(null);
+    const timeout = setTimeout(() => controller.abort(), 20000);
+    try {
+      const response = await fetch('/backend/health/integrations', { cache: 'no-store', signal: controller.signal });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const data = await response.json();
+      if (!['connected', 'disconnected'].includes(data.redis) || !['configured', 'not_configured'].includes(data.langfuse)) throw new Error('Unexpected health response');
+      if (pending.current === controller) setResult({ redis: data.redis, langfuse: data.langfuse, checkedAt: new Date().toISOString() });
+    } catch (err) {
+      if (pending.current === controller) setError(err instanceof Error ? err.message : 'Integration check unavailable');
+    } finally {
+      clearTimeout(timeout);
+      if (pending.current === controller) { pending.current = null; setBusy(false); }
+    }
+  }
+  return <Section title="Live dependency check">
+    <p className="text-sm text-slate-400">Read-only backend dependency check. Redis connectivity and Langfuse configuration are distinct from n8n/MCP connectivity and trace delivery.</p>
+    <button type="button" disabled={busy} onClick={() => void check()} className="rounded-lg border border-cyan-500/30 px-3 py-2 text-sm text-cyan-300 disabled:opacity-50">{busy ? 'Checking…' : 'Check dependencies'}</button>
+    {error && <p role="alert" className="text-sm text-amber-300">Check unavailable: {error}</p>}
+    {result && <div role="status" className="grid gap-2 sm:grid-cols-2 text-sm">
+      <div className="rounded-lg bg-white/5 p-3">Redis: {result.redis}</div>
+      <div className="rounded-lg bg-white/5 p-3">Langfuse: {result.langfuse.replace('_', ' ')}</div>
+      <p className="sm:col-span-2 text-xs text-slate-400">Checked: {new Date(result.checkedAt).toLocaleString()} · Langfuse delivery not tested.</p>
+    </div>}
+  </Section>;
+}
+
 export function AutomationView({ onNavigate }: Pick<Props, 'onNavigate'>) {
   return <div className="space-y-5">
     <Heading title="Automation Hub" description="Integration inventory and recorded verification. No external automation is started, scheduled or modified from this dashboard." />
+    <IntegrationCheck />
     <Section title="n8n integration"><p className="text-sm text-slate-300">Previously verified chat-triggered MCP workflow (November 24, 2026), with platform MCP status OK. Historical evidence, not a current connection check. No scheduled workflow was configured in that verification.</p></Section>
     <Section title="Blockchain MCP"><p className="text-sm text-slate-300">Existing MCP server and agent adapter; tool discovery and a Bitcoin block lookup were previously verified. Current service availability is not asserted here.</p><a className="block text-sm text-cyan-300 underline" href="https://github.com/Tamas22-cell/ai-engineering-cloud-platform/blob/main/docker-compose.mcp.yml" target="_blank" rel="noopener noreferrer">MCP deployment configuration</a><Navigate page="agents" onNavigate={onNavigate}>Open existing tool-calling agent</Navigate></Section>
     <Section title="Integration documentation"><a className="text-sm text-cyan-300 underline" href="https://github.com/Tamas22-cell/ai-engineering-cloud-platform#verified-project-status--2026-11-25" target="_blank" rel="noopener noreferrer">Recorded verification in project README</a><p className="text-sm text-slate-400">Live n8n run history and remote workflow administration are not connected to this dashboard.</p></Section>
