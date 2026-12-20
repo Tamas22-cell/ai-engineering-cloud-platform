@@ -1,3 +1,4 @@
+import LlmMetricChart from './LlmMetricChart';
 import { scalingMetrics } from './operationalMetrics.mjs';
 
 type BenchmarkResult = {
@@ -92,6 +93,8 @@ export default function LLMBenchmarkPanel({
           </div>
         ))}
       </div>
+
+      <LlmMetricChart results={results} />
 
       <div className="overflow-x-auto">
         <table className="w-full text-sm text-left">
