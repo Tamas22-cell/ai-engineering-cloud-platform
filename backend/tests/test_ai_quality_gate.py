@@ -108,3 +108,15 @@ def test_provenance_invalid_reference(dataset_path):
 def test_provenance_incomplete_dataset(dataset_path):
     with pytest.raises(ValueError):
         validate_benchmark_input([], dataset_path)
+
+
+@pytest.mark.parametrize("threshold", [True, False, None, "0.5", float("nan"), float("inf"), -0.1, 1.1])
+def test_invalid_quality_threshold_rejected(threshold):
+    with pytest.raises(ValueError, match="Invalid threshold"):
+        evaluate_quality_gate(METRICS, {"faithfulness": threshold})
+
+
+@pytest.mark.parametrize("threshold", [True, False, None, "0.05", float("nan"), float("inf"), -0.1, 1.1])
+def test_invalid_regression_threshold_rejected(threshold):
+    with pytest.raises(ValueError, match="Invalid regression threshold"):
+        compare_quality(benchmark(), benchmark(), max_drop=threshold)
