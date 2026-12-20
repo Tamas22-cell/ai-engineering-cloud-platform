@@ -8,6 +8,14 @@ metadata:
     app: ai-engineering-api
 spec:
   replicas: 1
+  revisionHistoryLimit: 5
+  progressDeadlineSeconds: 300
+  minReadySeconds: 10
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       app: ai-engineering-api
@@ -16,6 +24,8 @@ spec:
       labels:
         app: ai-engineering-api
     spec:
+      terminationGracePeriodSeconds: 60
+      automountServiceAccountToken: false
       containers:
         - name: api
           image: ghcr.io/REPLACE_OWNER/ai-engineering-cloud-platform:REPLACE_TAG
@@ -29,18 +39,29 @@ spec:
           env:
             - name: ENVIRONMENT
               value: production
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 5
+            failureThreshold: 30
+            timeoutSeconds: 3
           readinessProbe:
             httpGet:
               path: /health/ready
               port: http
             initialDelaySeconds: 10
             periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
           livenessProbe:
             httpGet:
               path: /health/live
               port: http
             initialDelaySeconds: 15
             periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
           resources:
             requests:
               cpu: 100m

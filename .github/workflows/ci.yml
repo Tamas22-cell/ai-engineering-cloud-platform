@@ -28,7 +28,7 @@ jobs:
           curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz -o /tmp/kubeconform.tar.gz
           tar -xzf /tmp/kubeconform.tar.gz -C /tmp kubeconform
       - name: Validate Kubernetes manifests against API schemas
-        run: /tmp/kubeconform -strict -summary -kubernetes-version 1.30.0 k8s/backend.yaml
+        run: /tmp/kubeconform -strict -summary -kubernetes-version 1.30.0 k8s/
   docker-compose-validation:
     runs-on: ubuntu-latest
     steps:
@@ -122,3 +122,24 @@ jobs:
           name: backend-pytest-results
           path: pytest-results.xml
           if-no-files-found: warn
+
+
+  terraform-validation:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: terraform
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+
+      - name: Initialize Terraform
+        run: terraform init -backend=false
+
+      - name: Validate Terraform configuration
+        run: terraform validate
