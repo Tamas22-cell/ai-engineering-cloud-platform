@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import type { ReactNode } from 'react';
 import LLMBenchmarkPanel from './LLMBenchmarkPanel';
 import VllmInferencePanel from './VllmInferencePanel';
@@ -27,7 +27,7 @@ function signedRequest(auth: Auth | null, path: string, options: RequestInit = {
   if (!auth) throw new Error('Sign in through Agents or RAG first.');
   const headers = new Headers(options.headers);
   headers.set('Authorization', 'Bearer ' + auth.access_token);
-  return fetch('/backend' + path, { ...options, headers, cache: 'no-store', signal: AbortSignal.timeout(120000) });
+  return fetch('/backend' + path, { ...options, headers, cache: 'no-store', signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(120000)]) : AbortSignal.timeout(120000) });
 }
 function SignIn({ onNavigate }: { onNavigate: Props['onNavigate'] }) {
   return <Section title="Authentication required"><p className="text-sm text-slate-400">Sign in to access your own records. Server-side role and ownership checks remain enforced.</p><Navigate page="agents" onNavigate={onNavigate}>Open Agents to sign in</Navigate></Section>;
@@ -44,11 +44,11 @@ export function LlmOpsView({ onNavigate }: Pick<Props, 'onNavigate'>) {
 }
 
 export function AgentControlView({ auth, onNavigate }: Props) {
-  async function request(path: string, options?: RequestInit) {
+  const request = useCallback(async (path: string, options?: RequestInit) => {
     const response = await signedRequest(auth, path, options);
     if (!response.ok) throw new Error(response.status === 401 ? 'Session expired. Sign in again through Agents.' : 'Request failed: HTTP ' + response.status);
     return response.json();
-  }
+  }, [auth]);
   return <div className="space-y-5">
     <Heading title="Agent Control Center" description="Existing server-enforced approval workflow. Requests, decisions and executions are scoped to the signed-in user; this is not independent multi-party approval." />
     {auth ? <HumanApprovalPanel key={auth.access_token} request={request} /> : <SignIn onNavigate={onNavigate} />}
