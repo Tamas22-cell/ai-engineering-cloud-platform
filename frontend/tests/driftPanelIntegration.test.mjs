@@ -11,3 +11,19 @@ test('drift import and measurement form render once with distinct sibling keys',
  assert.ok(source.includes('key={`performance:${model.trim()}`}'));
  assert.ok(source.includes('key={`measurement:${model.trim()}`}'));
 });
+
+test('empty drift history offers working import and record controls without present-tense health claims',()=>{
+ assert.match(source,/AWAITING MEASUREMENTS/);
+ assert.doesNotMatch(source,/NO RECORDS/);
+ assert.match(source,/currentReportInput\.current\?\.click\(\)/);
+ assert.match(source,/measurementDetails\.current\.open = true/);
+ assert.match(source,/report\?\.drift_score \?\? "—"/);
+ const importer=readFileSync(new URL('../src/app/PerformanceDriftImport.tsx',import.meta.url),'utf8');
+ assert.match(importer,/ref=\{currentInputRef\}/);
+ assert.match(importer,/current&&confirmed&&reference/);
+ assert.match(importer,/result && <button/);
+ const form=readFileSync(new URL('../src/app/DriftMeasurementForm.tsx',import.meta.url),'utf8');
+ assert.match(form,/ref=\{detailsRef\}/);
+ assert.match(form,/latency_ms:String\(performanceSeed\.baseline\.latency_ms\)/);
+ assert.match(form,/parseDriftMetrics\(baseline\),current:parseDriftMetrics\(current\)/);
+});
