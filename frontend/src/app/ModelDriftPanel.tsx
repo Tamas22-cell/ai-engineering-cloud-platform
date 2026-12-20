@@ -1,7 +1,7 @@
 ﻿"use client";
 
-import { useEffect, useState } from "react";
-import DriftMeasurementForm from "./DriftMeasurementForm";
+import { useEffect, useRef, useState } from "react";
+import DriftMeasurementForm, { type PerformanceSeed } from "./DriftMeasurementForm";
 import PerformanceDriftImport from "./PerformanceDriftImport";
 import DriftHistoryChart from "./DriftHistoryChart";
 
@@ -53,7 +53,19 @@ export default function ModelDriftPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  const currentReportInput = useRef<HTMLInputElement>(null);
+  const measurementDetails = useRef<HTMLDetailsElement>(null);
+  const [performanceSeed, setPerformanceSeed] = useState<{model:string; values:PerformanceSeed}|null>(null);
   const report = history[0]?.report;
+  const waitingForMeasurement = loaded && !report && !error && !busy;
+
+  function openMeasurements() {
+    if (!measurementDetails.current) return;
+    measurementDetails.current.open = true;
+    measurementDetails.current.scrollIntoView({ block: 'nearest' });
+    measurementDetails.current.querySelector('summary')?.focus({ preventScroll: true });
+  }
+
 
   function statusColor(status: string) {
     if (status === "CRITICAL") return "text-red-400";
@@ -100,7 +112,7 @@ export default function ModelDriftPanel({
           value={model}
           disabled={busy}
           onChange={e => {
-            setModel(e.target.value);
+            setModel(e.target.value);setPerformanceSeed(null);
             setHistory([]);setLoaded(false);setError('');
           }}
           className="flex-1 rounded-lg bg-black/30 border border-slate-700 p-3 text-white"
@@ -137,7 +149,7 @@ export default function ModelDriftPanel({
           <p className={`text-xl font-bold ${
             report ? statusColor(report.status) : "text-slate-400"
           }`}>
-            {report?.status ?? (busy ? "LOADING" : error ? "UNAVAILABLE" : loaded ? "NO RECORDS" : "NOT LOADED")}
+            {report?.status ?? (busy ? "LOADING" : error ? "UNAVAILABLE" : loaded ? "AWAITING MEASUREMENTS" : "NOT LOADED")}
           </p>
         </div>
 
@@ -151,9 +163,17 @@ export default function ModelDriftPanel({
         </div>
       </div>
 
-      {!report && (
-        <p className="text-sm text-slate-400">
-          {error ? 'History unavailable; no health conclusion can be drawn.' : loaded ? 'No stored measurements for this model and account. Record measured baseline and current values below.' : busy ? 'Loading stored drift history…' : 'Refresh to load measurements for the selected model.'}
+      {waitingForMeasurement ? (
+        <div className="space-y-2 rounded-lg border border-cyan-500/25 p-3" role="status">
+          <p className="text-sm text-slate-300">No saved drift report for this model and account yet. Import a newer benchmark to compare performance, or record measured performance and quality values to save a full report.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => currentReportInput.current?.click()} className="rounded border border-cyan-500/40 px-3 py-2 text-sm text-cyan-200">Import current benchmark</button>
+            <button type="button" onClick={openMeasurements} className="rounded border border-slate-600 px-3 py-2 text-sm text-slate-200">Record first measurement</button>
+          </div>
+        </div>
+      ) : !report && (
+        <p className="text-sm text-slate-400" role="status">
+          {error ? 'History unavailable; no health conclusion can be drawn.' : busy ? 'Loading stored drift history…' : 'Refresh to load measurements for the selected model.'}
         </p>
       )}
 
@@ -212,8 +232,11 @@ export default function ModelDriftPanel({
         </div>
       ))}
 
-      <PerformanceDriftImport key={`performance:${model.trim()}`} model={model} />
-      <DriftMeasurementForm key={`measurement:${model.trim()}`} model={model} request={authorizedGet} disabled={busy} onSaved={refresh} />
+      <PerformanceDriftImport key={`performance:${model.trim()}`} model={model} currentInputRef={currentReportInput} onUsePerformance={(values) => {
+        setPerformanceSeed({model:model.trim(), values});
+        openMeasurements();
+      }} />
+      <DriftMeasurementForm key={`measurement:${model.trim()}`} model={model} request={authorizedGet} disabled={busy} onSaved={refresh} detailsRef={measurementDetails} performanceSeed={performanceSeed?.model === model.trim() ? performanceSeed.values : undefined} />
       <DriftHistoryChart history={history} />
 
       <h3 className="font-semibold text-cyan-300">
