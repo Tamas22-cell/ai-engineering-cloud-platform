@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import RagView from './RagView';
+import RagTimingChart from './RagTimingChart';
 import AgentsView from './AgentsView';
 import MlopsView from './MlopsView';
 import QuantumView from './QuantumView';
@@ -118,7 +119,8 @@ export default function HomePage() {
       // Private browsing can disable session storage; in-memory login still works.
     }
   }, [auth, authRestored]);
-  const [ragTelemetry, setRagTelemetry] = useState<{ step_timings_ms?: Record<string, number>; usage?: { model?: string; total_tokens?: number; estimated_cost_usd?: string | null }; verified?: boolean } | null>(null);
+  const [ragTelemetry, setRagTelemetry] = useState<{ step_timings_ms?: Record<string, number>; usage?: { model?: string; input_tokens?: number; output_tokens?: number; total_tokens?: number; estimated_cost_usd?: string | null }; verified?: boolean } | null>(null);
+  useEffect(() => { setRagTelemetry(null); }, [auth?.access_token]);
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
@@ -200,7 +202,7 @@ export default function HomePage() {
             <InfrastructureView auth={auth} />
           )}
           {active === 'observability' && (
-            <ObservabilityView telemetry={ragTelemetry} auth={auth} />
+            <ObservabilityView key={auth?.access_token ?? 'anonymous'} telemetry={auth ? ragTelemetry : null} auth={auth} />
           )}
           {active === 'finops' && authRestored && (
             <FinOpsView key={auth?.access_token ?? "anonymous"} auth={auth} onNavigate={navigate} />
@@ -636,7 +638,7 @@ function SkillsView({ onNavigate, auth }: { onNavigate: (page: string) => void; 
   );
 }
 type AgentRunMonitor = { id: string; task: string; status: string; duration_ms: number; created_at: string; step_timings: Record<string, number> };
-function ObservabilityView({ telemetry, auth }: { telemetry: { step_timings_ms?: Record<string, number>; usage?: { model?: string; total_tokens?: number; estimated_cost_usd?: string | null }; verified?: boolean } | null; auth: SharedAuth | null }) {
+function ObservabilityView({ telemetry, auth }: { telemetry: { step_timings_ms?: Record<string, number>; usage?: { model?: string; input_tokens?: number; output_tokens?: number; total_tokens?: number; estimated_cost_usd?: string | null }; verified?: boolean } | null; auth: SharedAuth | null }) {
   const [agentRuns, setAgentRuns] = useState<AgentRunMonitor[]>([]);
   const [monitorStatus, setMonitorStatus] = useState('Sign in to view Agent Monitoring history.');
   const [traceExportStatus, setTraceExportStatus] = useState('Checking...');
@@ -734,6 +736,7 @@ function ObservabilityView({ telemetry, auth }: { telemetry: { step_timings_ms?:
       </>}
     </div>
     {!telemetry?.step_timings_ms ? <div className="rounded-xl border border-amber-500/20 p-5 text-amber-200">No measured runs in this session. Open RAG, sign in and ask a question about an uploaded PDF.</div> : <>
+      <RagTimingChart timings={telemetry.step_timings_ms} usage={telemetry.usage} verified={telemetry.verified} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">{steps.map(step => <div key={step} className="rounded-xl border border-white/10 bg-white/5 p-4"><p className="text-sm capitalize text-slate-300">{step}</p><p className="mt-2 text-2xl font-semibold">{telemetry.step_timings_ms?.[step] == null ? 'Nincs adat' : `${telemetry.step_timings_ms[step].toFixed(1)} ms`}</p></div>)}</div>
       <div className="rounded-xl border border-white/10 bg-white/5 p-5 space-y-2"><h3 className="font-semibold">Latest question summary</h3><p>Source verification: {telemetry.verified ? 'Successful' : 'Unverified'}</p><p>LLM modell: {telemetry.usage?.model ?? 'Not reported'}</p><p>LLM tokenek: {telemetry.usage?.total_tokens ?? 'Not reported'}</p><p>Estimated LLM cost: {telemetry.usage?.estimated_cost_usd == null ? 'Not configured' : `$${telemetry.usage.estimated_cost_usd}`}</p><p className="text-xs text-slate-400">Token costs do not automatically include embeddings or infrastructure. Data resets on page refresh.</p></div>
     </>}
