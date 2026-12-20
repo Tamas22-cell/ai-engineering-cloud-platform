@@ -1,5 +1,6 @@
 'use client';
 import { useState, useRef } from 'react';
+import RagasScoreChart from './RagasScoreChart';
 
 const keys = ['faithfulness', 'context_precision', 'context_recall'] as const;
 type Metric = typeof keys[number];
@@ -53,6 +54,7 @@ export default function RagasEvaluationPanel() {
     <h3 className="font-semibold text-cyan-300">Ragas Evaluation Lab</h3>
     <p className="text-sm text-slate-400">Historical local benchmark shown by default. Import a new JSON report optionally; imported files stay in the browser.</p>
     <label className="block text-sm">Ragas report (JSON)<input type="file" accept=".json,application/json" className="mt-2 block w-full text-sm" onChange={e => { void load(e.target.files?.[0]); }} /></label>
+    <RagasScoreChart baseline={baseline} current={report?.metrics} questions={report?.results} />
     {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
     {!report && <div className="space-y-3">
       <p className="text-sm font-semibold text-slate-200">Recorded local benchmark · 2026-12-11</p>
