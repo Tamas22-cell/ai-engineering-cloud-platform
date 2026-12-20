@@ -10,6 +10,7 @@ import LiveApiObservability from './LiveApiObservability';
 import DataEngineeringView from './DataEngineeringView';
 import FinOpsView from './FinOpsView';
 import AiSecurityLab from './AiSecurityLab';
+import PerformanceView from './PerformanceView';
 
 type SharedAuth = { access_token: string; refresh_token: string };
 
@@ -37,6 +38,7 @@ const navItems = [
   { id: 'finops', label: 'FinOps', icon: '💰' },
   { id: 'security', label: 'Security', icon: '🔒' },
   { id: 'skills', label: 'Skills', icon: '🎯' },
+  { id: 'performance', label: 'Performance', icon: '📈' },
 ];
 
 export default function HomePage() {
@@ -184,6 +186,7 @@ export default function HomePage() {
             <SecurityView auth={auth} setAuth={setAuth} />
           )}
           {active === 'skills' && <SkillsView onNavigate={setActive} auth={auth} />}
+          {active === 'performance' && <PerformanceView />}
         </main>
       </div>
     </div>
