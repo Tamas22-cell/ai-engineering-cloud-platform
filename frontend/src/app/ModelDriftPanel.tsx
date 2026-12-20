@@ -212,8 +212,8 @@ export default function ModelDriftPanel({
         </div>
       ))}
 
-      <PerformanceDriftImport key={model.trim()} model={model} />
-      <DriftMeasurementForm key={model.trim()} model={model} request={authorizedGet} disabled={busy} onSaved={refresh} />
+      <PerformanceDriftImport key={`performance:${model.trim()}`} model={model} />
+      <DriftMeasurementForm key={`measurement:${model.trim()}`} model={model} request={authorizedGet} disabled={busy} onSaved={refresh} />
       <DriftHistoryChart history={history} />
 
       <h3 className="font-semibold text-cyan-300">
