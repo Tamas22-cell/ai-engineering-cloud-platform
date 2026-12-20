@@ -32,8 +32,10 @@ Assessment date: 2026-12-20
 - [x] Provider timeouts
 - [x] Load testing configurations
 - [x] Chaos testing configurations
-- [ ] Measured load test results
-- [ ] Chaos recovery verification
+- [x] Measured local health-endpoint load test results (2026-12-20)
+- [ ] Production AI inference load testing
+- [x] Local PostgreSQL outage and readiness recovery observed
+- [ ] Full chaos recovery verification, including Redis
 - [ ] Production performance baseline
 
 ## 4. Cloud Infrastructure
@@ -47,6 +49,7 @@ Assessment date: 2026-12-20
 - [x] Terraform infrastructure configuration
 - [x] Deployment and rollback script
 - [x] Kubernetes and Terraform CI validation
+- [x] Local Terraform apply and HPA configuration update (PR #106)
 - [ ] Runtime autoscaling verification
 - [ ] Runtime rollback verification
 - [ ] Managed production cluster verification
@@ -62,7 +65,8 @@ Assessment date: 2026-12-20
 - [x] Dataset integrity validation
 - [x] Expanded 24-question benchmark
 - [x] Automated regression test configuration
-- [ ] Real expanded benchmark execution
+- [x] Real expanded retrieval benchmark execution (24 queries; Recall@3 and MRR@3 = 1.00)
+- [ ] Expanded generative RAGAS benchmark
 - [ ] Threshold calibration
 - [ ] Production model promotion enforcement
 
@@ -75,12 +79,14 @@ Assessment date: 2026-12-20
 - [x] Disaster recovery documentation
 - [x] Changelog
 - [x] Documentation index
-- [ ] Documentation review and merge
+- [x] Documentation pull request merged (PR #105)
+- [ ] Independent documentation review
 
 ## 7. Data Protection
 
 - [x] PostgreSQL backup procedure documented
 - [x] Historical local restore drill recorded
+- [x] Local PostgreSQL backup and isolated restore drill: 18 public tables (2026-12-20)
 - [ ] Automated backup scheduling
 - [ ] Encrypted off-site backup storage
 - [ ] Production restore verification
@@ -100,8 +106,18 @@ for all applicable outstanding critical checks.
 
 ## 9. Release Gates
 
-- [ ] Documentation pull request merged
-- [ ] All required CI checks successful
-- [ ] Release candidate published
+- [x] Documentation pull request merged
+- [x] All required PR #107 checks successful (11/11); main push CI successful at d82aa66
+- [x] Release candidate v1.0.0-rc.1 published
 - [ ] Operational validation completed
 - [ ] Final production release approved
+
+## 10. Recorded evidence and frontend
+
+- Local k6 baseline: 8,244 requests, 50 peak VUs, P95 6.31 ms, P99 171.28 ms, zero request failures.
+- Local k6 stress: 55,785 requests, 200 peak VUs, P95 1.15 s, P99 1.38 s, zero request failures.
+- Local retrieval: Ollama nomic-embed-text, 24 questions, top-k 3, 5-item request batches, Recall@3 and MRR@3 both 1.00. Not a generative accuracy claim.
+- Local PostgreSQL custom-format backup and isolated restore returned 18 public tables. Row-level reconciliation and measured recovery time were not recorded.
+- PR #107 added eight frontend views to the existing twelve; main commit d82aa66 passed CI and reported successful Vercel deployment. Browser interaction with every new view remains unverified.
+
+These are dated project-owner terminal results and repository check outcomes, not independent production certification. See the Performance, AI Quality, Disaster Recovery and Production Readiness workspaces.

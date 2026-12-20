@@ -113,8 +113,9 @@ verified against the selected hosting plan.
 A local PostgreSQL backup and isolated restore
 drill passed on 2026-11-25.
 
-This historical result does not verify the
-current database or production recovery capability.
+A second local drill passed on 2026-12-20: custom-format pg_dump, copy to local storage, isolated pg_restore with --exit-on-error, and a query returning 18 public tables. The temporary restore database was then removed. The active database was not replaced.
+
+These drills establish local restore execution, not full row-level integrity, off-site backup availability, measured RPO/RTO, or production recovery capability.
 
 ## 10. Outstanding Tasks
 

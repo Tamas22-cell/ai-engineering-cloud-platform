@@ -276,7 +276,7 @@ function OverviewView({ onNavigate, auth }: { onNavigate: (page: string) => void
     },
     {
       title: 'Cloud & CI/CD',
-      detail: 'GitHub CI, Docker Compose and Kubernetes manifest checks passed. Live Kubernetes / Terraform deployment not configured.',
+      detail: 'GitHub CI, Docker Compose and Kubernetes checks passed; local Terraform apply succeeded on December 20. Managed production Kubernetes remains unverified.',
       state: 'CI checks passed · open DevOps for details',
     },
     {
@@ -286,7 +286,7 @@ function OverviewView({ onNavigate, auth }: { onNavigate: (page: string) => void
     },
     {
       title: 'Security & Access',
-      detail: 'JWT authentication and backend-enforced viewer, developer and admin roles; security review still pending.',
+      detail: 'JWT, RBAC, rate limiting, CORS and automated scanning implemented. Independent production security assessment remains open.',
       state: 'JWT/RBAC implemented · privileged actions role-gated',
     },
     {
@@ -370,6 +370,31 @@ function OverviewView({ onNavigate, auth }: { onNavigate: (page: string) => void
         <h3 className="mt-2 text-xl font-semibold">Data Engineering · CSV Quality Profiler</h3>
         <p className="mt-2 text-sm text-[#B8C6D6]">Analyze a real CSV in your browser: missing values, duplicate rows, column uniqueness and sample values. No backend upload required.</p>
         <button type="button" onClick={() => onNavigate('data')} className="mt-4 rounded-lg bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400">Open Data Engineering</button>
+      </div>
+
+      <div className="rounded-2xl border border-white/10 bg-[#11151C] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xl font-semibold">Engineering validation & operations</h3>
+          <span className="text-xs text-cyan-300">{navItems.length} workspace views</span>
+        </div>
+        <p className="text-sm text-[#9AA3AE]">Recorded results and existing operational tools. Local measurements are separate from live service status.</p>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            { id: 'performance', label: 'Performance', detail: '64,029 local health requests' },
+            { id: 'quality', label: 'AI Quality', detail: '24-query retrieval benchmark' },
+            { id: 'recovery', label: 'Disaster Recovery', detail: '18-table local restore' },
+            { id: 'readiness', label: 'Production Readiness', detail: 'Release candidate evidence' },
+            { id: 'llmops', label: 'LLMOps', detail: 'Recorded GPU benchmark' },
+            { id: 'agent-control', label: 'Agent Control', detail: 'Human approval workflow' },
+            { id: 'governance', label: 'AI Governance', detail: 'Prompt versions and security' },
+            { id: 'automation', label: 'Automation Hub', detail: 'Integration inventory' },
+          ].map(item => (
+            <button type="button" key={item.id} onClick={() => onNavigate(item.id)} className="rounded-xl border border-white/10 bg-white/5 p-3 text-left hover:border-cyan-400/40">
+              <span className="block text-sm font-semibold text-cyan-300">{item.label}</span>
+              <span className="mt-1 block text-xs text-[#9AA3AE]">{item.detail}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       <h3 className="text-lg font-semibold">Engineering modules</h3>
