@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { budgetSummary } from './budgetMetrics.mjs';
+import UsageChartPanel from './UsageChartPanel';
 
 type Auth = { access_token: string; refresh_token: string };
 type FinOpsStatus = { pricing_configured: boolean; pricing_model: string; vercel_billing_configured: boolean; render_billing_connected: boolean };
@@ -204,6 +205,7 @@ export default function FinOpsView({ auth, onNavigate }: { auth: Auth | null; on
       {loading && <p className="text-sm text-slate-400">Loading usage data…</p>}
       {error && <div role="alert" className="rounded-xl border border-rose-400/30 bg-rose-400/5 p-4 text-sm text-rose-200">{error}</div>}
       {auth && report && <>
+        <UsageChartPanel days={report.daily} />
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Metric label="RAG requests" value={report.requests.toLocaleString()} />
           <Metric label="Bemeneti tokenek" value={report.input_tokens.toLocaleString()} />
