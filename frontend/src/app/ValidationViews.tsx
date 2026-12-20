@@ -1,3 +1,4 @@
+import ReadinessChecklistPanel from './ReadinessChecklistPanel';
 import type { ReactNode } from 'react';
 import QualityChartPanel from './QualityChartPanel';
 
@@ -73,6 +74,7 @@ export function ReadinessView() {
   return <div className="space-y-5">
     <Header title="Production Readiness" description="Engineering evidence snapshot · December 20, 2026. Release candidate, not a production certification." />
     <Metrics items={ [['Published release', 'v1.0.0-rc.1'], ['PR #106 checks', '11/11'], ['Local restore', '18 tables']] } />
+    <ReadinessChecklistPanel />
     <Section title="Six-phase validation">
       {phases.map(([name, detail]) => <div key={name} className="border-b border-white/10 pb-3 last:border-0"><p className="font-semibold">{name}</p><p className="mt-1 text-[#9AA3AE]">{detail}</p></div>)}
     </Section>
