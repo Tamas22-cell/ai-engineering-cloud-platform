@@ -1,4 +1,5 @@
 'use client';
+import ProbeTrendPanel from './ProbeTrendPanel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { summarizeSamples } from './operationalMetrics.mjs';
 
@@ -72,6 +73,7 @@ export default function LiveApiObservability() {
         <div role="img" aria-label="Measured response times, including failed probes" className="flex h-20 items-end gap-px border-b border-white/20">{data.map((x, i) => <div key={i} title={x.ms + ' ms · ' + (x.ok ? 'healthy' : 'failed')} className={x.ok ? 'flex-1 bg-cyan-400/80' : 'flex-1 bg-red-400/80'} style={{ height: Math.max(5, x.ms / max * 100) + '%' }} />)}</div>
       </div>;
     })}</div>
+    <ProbeTrendPanel samples={samples} />
     <p className="text-xs text-slate-400">Browser–Vercel–Render response times, including failures, not server-side latency. P95 uses nearest rank; small samples are not a production SLO. Measurements reset when this workspace is reopened.</p>
   </section>;
 }
