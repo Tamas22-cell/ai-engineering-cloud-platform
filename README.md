@@ -12,6 +12,22 @@
 
 A standalone engineering portfolio project by Tamas Nemeth.
 
+
+## Engineering Documentation
+
+| Document | Description |
+|----------|-------------|
+| [Architecture](docs/ARCHITECTURE.md) | System architecture and technology stack |
+| [Architecture Decisions](docs/adr/) | Eight architectural decision records |
+| [Production Runbook](docs/PRODUCTION_RUNBOOK.md) | Operational procedures |
+| [Incident Response](docs/INCIDENT_RESPONSE.md) | Incident management |
+| [Disaster Recovery](docs/DISASTER_RECOVERY.md) | Backup and recovery |
+| [Changelog](CHANGELOG.md) | Platform development milestones |
+| [Production Readiness](docs/PRODUCTION_READINESS.md) | Release gates and verification status |
+| [Monitoring](monitoring/README.md) | Observability configuration |
+| [Kubernetes](k8s/README.md) | Kubernetes deployment |
+| [GPU Worker](backend/gpu_worker/README.md) | LoRA and QLoRA workflows |
+
 ## Current state
 - Responsive Next.js frontend on Vercel and FastAPI backend on Render; the live DevOps panel and health endpoints show current availability.
 - Private RAG PDF upload, indexing, source-cited answers and measured LangGraph stage timings were verified against a real uploaded document.
