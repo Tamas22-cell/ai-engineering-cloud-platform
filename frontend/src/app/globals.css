@@ -18,3 +18,16 @@ body {
   background-color: var(--bg);
   color: var(--text);
 }
+
+/* Keyboard focus and reduced-motion accessibility across workspaces. */
+:where(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid #67e8f9;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
