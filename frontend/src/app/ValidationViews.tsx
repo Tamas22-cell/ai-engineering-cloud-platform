@@ -1,3 +1,4 @@
+import RecoveryHistoryPanel from './RecoveryHistoryPanel';
 import ReadinessChecklistPanel from './ReadinessChecklistPanel';
 import type { ReactNode } from 'react';
 import QualityChartPanel from './QualityChartPanel';
@@ -42,6 +43,7 @@ export function RecoveryView() {
   return <div className="space-y-5">
     <Header title="Disaster Recovery" description="Recorded local PostgreSQL restore drill · December 20, 2026. No live backup schedule or recovery guarantee is implied." />
     <Metrics items={ [['Restored public tables', '18'], ['Backup', 'Passed'], ['Restore', 'Passed']] } />
+    <RecoveryHistoryPanel />
     <Section title="Recovery drill">
       <p>PostgreSQL custom-format pg_dump completed; archive copied from the container to local storage.</p>
       <p>pg_restore --exit-on-error completed in a separate temporary database. SQL verification returned 18 public tables. Original database was not replaced.</p>
