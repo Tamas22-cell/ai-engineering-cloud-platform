@@ -4,6 +4,7 @@ Run from the backend directory, or inside the backend container:
     python evaluate_rag_embeddings.py
 """
 import argparse
+import hashlib
 import asyncio
 import json
 from pathlib import Path
@@ -97,6 +98,9 @@ async def evaluate(top_k_override: int | None = None) -> dict:
 
     return {
         "dataset": dataset["dataset"],
+        "dataset_hash": hashlib.sha256(
+            DATASET_PATH.read_bytes()
+        ).hexdigest(),
         "embedding_provider": service.provider,
         "embedding_model": model,
         "embedding_dimensions": int(vectors.shape[1]),
