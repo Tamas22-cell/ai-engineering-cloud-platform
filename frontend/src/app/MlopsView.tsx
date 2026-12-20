@@ -5,7 +5,7 @@ import PromptManagementPanel from './PromptManagementPanel';
 import VllmInferencePanel from './VllmInferencePanel';
 import ExperimentTracking from './ExperimentTracking';
 
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 
 type AuthResponse = { access_token: string; refresh_token: string };
 type MetricSummary = { metric_name: string; latest: number; average: number; delta: number; threshold: number | null; alert: boolean; count: number };
@@ -49,48 +49,46 @@ export default function MlopsView({ auth, setAuth }: { auth: AuthResponse | null
   const [thresholds, setThresholds] = useState<Record<string, string>>({});
   const [directions, setDirections] = useState<Record<string, 'below' | 'above'>>({});
 
-  useEffect(() => {
-    if (!auth) { setCurrentUser(null); setProfile(null); return; }
-    let cancelled = false;
-    async function checkPermissions() {
-      try {
-        let response = await fetchWithTimeout(`${API}/auth/me`, { headers: { Authorization: `Bearer ${auth!.access_token}` }, cache: 'no-store' });
-        if (response.status === 401) {
-          const refreshed = await fetchWithTimeout(`${API}/auth/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: auth!.refresh_token }) });
-          if (refreshed.ok) {
-            const tokens = await refreshed.json() as AuthResponse;
-            if (!cancelled) setAuth(tokens);
-            response = await fetchWithTimeout(`${API}/auth/me`, { headers: { Authorization: `Bearer ${tokens.access_token}` }, cache: 'no-store' });
-          } else if (!cancelled) { setAuth(previous => previous?.refresh_token === auth?.refresh_token ? null : previous); return; }
-        }
-        if (response.ok && !cancelled) setCurrentUser(await response.json() as CurrentUser);
-      } catch { /* The manual role check remains available if the API is temporarily offline. */ }
-    }
-    void checkPermissions();
-    return () => { cancelled = true; };
-  }, [auth]);
-
-  async function authorizedGet(path: string, options: RequestInit = {}): Promise<Response> {
-    if (!auth) throw new Error('Jelentkezz be az Agents vagy a RAG oldalon.');
-    const request = (accessToken: string) => fetchWithTimeout(`${API}${path}`, {
-      ...options, headers: { ...Object.fromEntries(new Headers(options.headers).entries()), Authorization: `Bearer ${accessToken}` }, cache: 'no-store',
-    });
-    let response = await request(auth.access_token);
-    if (response.status === 401) {
-      const refreshed = await fetchWithTimeout(`${API}/auth/refresh`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: auth.refresh_token }),
-      });
-      if (!refreshed.ok) {
-        setAuth(previous => previous?.refresh_token === auth?.refresh_token ? null : previous);
-        throw new Error('Session expired. Please sign in again.');
+  const refreshFlight = useRef<{token:string;promise:Promise<AuthResponse>}|null>(null);
+  const authorizedGet=useCallback(async (path:string, options:RequestInit={}):Promise<Response>=>{
+    if(!auth) throw Error('Sign in through Agents or RAG.');
+    const request=(token:string)=>fetchWithTimeout(API+path,{...options,headers:{...Object.fromEntries(new Headers(options.headers).entries()),Authorization:'Bearer '+token},cache:'no-store'});
+    let response=await request(auth.access_token);
+    if(response.status===401){
+      const token=auth.refresh_token;
+      let flight=refreshFlight.current;
+      if(!flight||flight.token!==token){
+        const promise=(async()=>{
+          const res=await fetchWithTimeout(API+'/auth/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refresh_token:token})});
+          if(!res.ok){
+            if(res.status===401) setAuth(old=>old?.refresh_token===token?null:old);
+            throw Error(res.status===401?'Session expired. Sign in again.':'Session refresh unavailable (HTTP '+res.status+')');
+          }
+          const tokens=await res.json() as AuthResponse;
+          setAuth(old=>old?.refresh_token===token?tokens:old);
+          return tokens;
+        })();
+        flight={token,promise};refreshFlight.current=flight;
       }
-      const tokens = (await refreshed.json()) as AuthResponse;
-      setAuth(tokens);
-      response = await request(tokens.access_token);
+      const tokens=await flight.promise;
+      response=await request(tokens.access_token);
     }
     return response;
-  }
+  },[auth,setAuth]);
+
+  useEffect(()=>{
+    let cancelled=false;
+    setCurrentUser(null);setProfile(null);
+    if(!auth)return;
+    async function checkPermissions(){
+      try{
+        const response=await authorizedGet('/auth/me');
+        if(response.ok){const user=await response.json() as CurrentUser;if(!cancelled)setCurrentUser(user);}
+      }catch{ /* manual role check remains available */ }
+    }
+    void checkPermissions();
+    return ()=>{cancelled=true;};
+  },[auth,authorizedGet]);
 
   async function createModel(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -184,10 +182,12 @@ export default function MlopsView({ auth, setAuth }: { auth: AuthResponse | null
 
   useEffect(() => {
     let cancelled = false;
+    setModels([]);setModelsLoaded(false);setRuns({});setSummaries({});
+    if (!auth) {setLoading(false);return;}
     async function loadPublicModels() {
       setLoading(true);
       try {
-        const response = await fetchWithTimeout(`${API}/mlops/models`, { cache: 'no-store' });
+        const response = await authorizedGet(`/mlops/models`);
         if (!response.ok) throw new Error(`Model Registry API: HTTP ${response.status}`);
         const data = await response.json() as Model[];
         if (!cancelled) { setModels(data); setModelsLoaded(true); setError(''); }
@@ -197,13 +197,13 @@ export default function MlopsView({ auth, setAuth }: { auth: AuthResponse | null
     }
     void loadPublicModels();
     return () => { cancelled = true; };
-  }, []);
+  }, [auth,authorizedGet]);
 
   async function loadModels() {
     setError('');
     setLoading(true);
     try {
-      const response = await fetchWithTimeout(`${API}/mlops/models`, { cache: 'no-store' });
+      const response = await authorizedGet(`/mlops/models`);
       if (!response.ok) throw new Error(`Model Registry API: HTTP ${response.status}`);
       setModels(await response.json() as Model[]);
       setModelsLoaded(true);
@@ -258,7 +258,7 @@ export default function MlopsView({ auth, setAuth }: { auth: AuthResponse | null
 
   async function loadRuns(modelId: string) {
     try {
-      const response = await fetchWithTimeout(`${API}/mlops/models/${encodeURIComponent(modelId)}/runs`, { cache: 'no-store' });
+      const response = await authorizedGet(`/mlops/models/${encodeURIComponent(modelId)}/runs`);
       if (!response.ok) throw new Error(`Model run API: HTTP ${response.status}`);
       const data = (await response.json()) as ModelRun[];
       setRuns(previous => ({ ...previous, [modelId]: data }));
@@ -280,7 +280,7 @@ export default function MlopsView({ auth, setAuth }: { auth: AuthResponse | null
       const direction = directions[modelId] || 'below';
       const params = new URLSearchParams({ direction });
       if (parsedThreshold !== null) params.set('threshold', String(parsedThreshold));
-      const response = await fetchWithTimeout(`${API}/mlops/models/${encodeURIComponent(modelId)}/metrics/${encodeURIComponent(metricName)}/summary?${params}`, { cache: 'no-store' });
+      const response = await authorizedGet(`/mlops/models/${encodeURIComponent(modelId)}/metrics/${encodeURIComponent(metricName)}/summary?${params}`);
       if (response.status === 404) { setSummaries(previous => { const next = { ...previous }; delete next[modelId]; return next; }); throw new Error(`No measurements for this metric yet: ${metricName}`); }
       if (!response.ok) throw new Error(`Metric summary: HTTP ${response.status}`);
       const data = (await response.json()) as MetricSummary;
@@ -293,11 +293,11 @@ export default function MlopsView({ auth, setAuth }: { auth: AuthResponse | null
 
   return <section className="max-w-4xl space-y-5">
     <VllmInferencePanel />
-    {auth && <ModelDriftPanel authorizedGet={authorizedGet} />}
+    {auth ? <ModelDriftPanel authorizedGet={authorizedGet} /> : <p className="text-sm text-amber-300">Sign in to load and record model drift reports.</p>}
     {auth && <PromptManagementPanel authorizedGet={authorizedGet} />}
-    <ExperimentTracking auth={auth} setAuth={setAuth} models={models} role={currentUser?.role ?? null} />
+    {auth ? <ExperimentTracking auth={auth} setAuth={setAuth} models={models} role={currentUser?.role ?? null} authorizedRequest={authorizedGet} /> : <p className="text-sm text-slate-400">Sign in to view experiments.</p>}
     <h2 className="text-xl font-semibold">MLOps / Model Registry</h2>
-    <p className="text-sm text-[#9AA3AE]">Public auto-refreshing model list from FastAPI. Sign-in is required to modify models.</p>
+    <p className="text-sm text-[#9AA3AE]">Authenticated model registry from FastAPI. Sign-in is required for read and write access.</p>
     <div className="rounded-xl border border-white/10 bg-white/5 p-4 space-y-3">
       <p className="text-sm text-[#9AA3AE]">{auth ? 'Shared session: signed in.' : 'Sign in on Agents or RAG. No need to copy tokens.'}</p>
       <div className="flex flex-wrap items-center gap-3">

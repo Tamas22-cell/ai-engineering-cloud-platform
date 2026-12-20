@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import AdapterEvaluationPanel from './AdapterEvaluationPanel';
+import ModelComparisonChart from './ModelComparisonChart';
 
 type Experiment = { id: string; name: string; model_id: string };
 type Run = { id: string; status: string; hyperparameters: Record<string, unknown>; dataset_version: string | null; git_commit_sha: string | null };
@@ -13,7 +14,7 @@ type InputDrift = { status: string; window_days: number; batch_count: number; sa
 // Use the existing same-origin Next.js backend rewrite to avoid browser CORS and localhost mismatches.
 const API = '/backend';
 
-export default function ExperimentTracking({ auth, setAuth, models, role }: { auth: Auth | null; setAuth: Dispatch<SetStateAction<Auth | null>>; models: Model[]; role: string | null }) {
+export default function ExperimentTracking({ auth, setAuth, models, role, authorizedRequest }: { auth: Auth | null; setAuth: Dispatch<SetStateAction<Auth | null>>; models: Model[]; role: string | null; authorizedRequest:(path:string,options?:RequestInit)=>Promise<Response> }) {
   const [experiments, setExperiments] = useState<Experiment[]>([]);
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [activeBusy, setActiveBusy] = useState(false);
@@ -59,7 +60,7 @@ export default function ExperimentTracking({ auth, setAuth, models, role }: { au
   const loadExperiments = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch(`${API}/mlops/experiments`, { cache: 'no-store' });
+      const response = await authorizedRequest(`/mlops/experiments`);
       if (!response.ok) throw new Error(`Experiment API: HTTP ${response.status}`);
       const items = await response.json() as Experiment[];
       setExperiments(items);
@@ -68,7 +69,7 @@ export default function ExperimentTracking({ auth, setAuth, models, role }: { au
       setError('');
     } catch (e) { setError(e instanceof Error ? e.message : 'Experiment API unavailable'); }
     finally { setLoading(false); }
-  }, []);
+  }, [authorizedRequest]);
 
   useEffect(() => { void loadExperiments(); }, [loadExperiments]);
 
@@ -91,7 +92,7 @@ export default function ExperimentTracking({ auth, setAuth, models, role }: { au
     let cancelled = false;
     async function load() {
       try {
-        const response = await fetch(`${API}/mlops/experiments/${encodeURIComponent(selected)}/runs`, { cache: 'no-store' });
+        const response = await authorizedRequest(`/mlops/experiments/${encodeURIComponent(selected)}/runs`);
         if (!response.ok) throw new Error(`Run API: HTTP ${response.status}`);
         const data = await response.json() as Run[];
         if (!cancelled) { setRuns(data); setMetrics({}); setError(''); }
@@ -99,7 +100,7 @@ export default function ExperimentTracking({ auth, setAuth, models, role }: { au
     }
     void load();
     return () => { cancelled = true; };
-  }, [selected]);
+  }, [selected,authorizedRequest]);
 
   async function createExperiment() {
     if (!canWrite || !modelId || !name.trim() || !auth) return;
@@ -168,7 +169,7 @@ export default function ExperimentTracking({ auth, setAuth, models, role }: { au
         response = await submit(tokens.access_token);
       }
       if (!response.ok) throw new Error(`Run creation: HTTP ${response.status}`);
-      const updated = await fetch(`${API}/mlops/experiments/${encodeURIComponent(selected)}/runs`, { cache: 'no-store' });
+      const updated = await authorizedRequest(`/mlops/experiments/${encodeURIComponent(selected)}/runs`);
       if (!updated.ok) throw new Error(`Loading runs: HTTP ${updated.status}`);
       setRuns(await updated.json() as Run[]);
       setDatasetVersion('');
@@ -228,7 +229,7 @@ export default function ExperimentTracking({ auth, setAuth, models, role }: { au
       if (!response.ok) throw new Error(`Training failed: HTTP ${response.status}`);
       const result = await response.json() as { run_id: string; dataset?: string; train_samples?: number; test_samples?: number; metrics: { mae: number; rmse: number; r2: number } };
       setTrainingResult(result);
-      const updated = await fetch(`${API}/mlops/experiments/${encodeURIComponent(selected)}/runs`, { cache: 'no-store' });
+      const updated = await authorizedRequest(`/mlops/experiments/${encodeURIComponent(selected)}/runs`);
       if (updated.ok) setRuns(await updated.json() as Run[]);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not start training.');
@@ -311,7 +312,7 @@ export default function ExperimentTracking({ auth, setAuth, models, role }: { au
         return;
       }
       const results = await Promise.all(eligible.map(async run => {
-        const response = await fetch(`${API}/mlops/experiments/runs/${encodeURIComponent(run.id)}/metrics`, { cache: 'no-store' });
+        const response = await authorizedRequest(`/mlops/experiments/runs/${encodeURIComponent(run.id)}/metrics`);
         if (!response.ok) throw new Error(`Metrics API: HTTP ${response.status}`);
         const data = await response.json() as Metric[];
         const metric = (name: string) => [...data].reverse().find(item => item.name.toLowerCase() === name)?.value;
@@ -334,7 +335,7 @@ export default function ExperimentTracking({ auth, setAuth, models, role }: { au
     setReadiness(null);
     setPromotionResult('');
     try {
-      const response = await fetch(`${API}/mlops/experiments/runs/${encodeURIComponent(runId)}/staging-readiness`, { cache: 'no-store' });
+      const response = await authorizedRequest(`/mlops/experiments/runs/${encodeURIComponent(runId)}/staging-readiness`);
       if (!response.ok) throw new Error(`Staging API HTTP ${response.status}`);
       setReadiness(await response.json() as { ready_for_staging_review: boolean; checks: Record<string, boolean> });
       setError('');
@@ -378,26 +379,9 @@ export default function ExperimentTracking({ auth, setAuth, models, role }: { au
   }
 
 
-  async function authenticatedGet(path: string) {
-    if (!auth) throw new Error('Please sign in again.');
-    let response = await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${auth.access_token}` }, cache: 'no-store' });
-    if (response.status === 401) {
-      const refreshed = await fetch(`${API}/auth/refresh`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: auth.refresh_token }),
-      });
-      if (!refreshed.ok) {
-        setAuth(previous => previous?.refresh_token === auth.refresh_token ? null : previous);
-        throw new Error('Session expired. Please sign in again.');
-      }
-      const tokens = await refreshed.json() as Auth;
-      setAuth(tokens);
-      response = await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${tokens.access_token}` }, cache: 'no-store' });
-    }
-    if (!response.ok) {
-      const detail = await response.json().catch(() => null) as { detail?: string } | null;
-      throw new Error(detail?.detail || `API HTTP ${response.status}`);
-    }
+  async function authenticatedGet(path:string){
+    const response=await authorizedRequest(path);
+    if(!response.ok)throw Error('API HTTP '+response.status);
     return response;
   }
 
@@ -491,7 +475,7 @@ export default function ExperimentTracking({ auth, setAuth, models, role }: { au
     setBusyRun(runId); setError('');
     try {
       await authorizedWrite(`/mlops/experiments/runs/${encodeURIComponent(runId)}/status`, 'PATCH', { status });
-      const response = await fetch(`${API}/mlops/experiments/${encodeURIComponent(selected)}/runs`, { cache: 'no-store' });
+      const response = await authorizedRequest(`/mlops/experiments/${encodeURIComponent(selected)}/runs`);
       if (!response.ok) throw new Error(`Run API HTTP ${response.status}`);
       setRuns(await response.json() as Run[]);
     } catch (e) { setError(e instanceof Error ? e.message : 'Failed to update status'); }
@@ -518,7 +502,7 @@ export default function ExperimentTracking({ auth, setAuth, models, role }: { au
 
   async function showMetrics(runId: string) {
     try {
-      const response = await fetch(`${API}/mlops/experiments/runs/${encodeURIComponent(runId)}/metrics`, { cache: 'no-store' });
+      const response = await authorizedRequest(`/mlops/experiments/runs/${encodeURIComponent(runId)}/metrics`);
       if (!response.ok) throw new Error(`Metrics API: HTTP ${response.status}`);
       const data = await response.json() as Metric[];
       setMetrics(previous => ({ ...previous, [runId]: data }));
@@ -605,6 +589,7 @@ export default function ExperimentTracking({ auth, setAuth, models, role }: { au
           <span className="text-xs text-slate-400">Befejezett runs rangsora MAE szerint (kisebb a jobb)</span>
         </div>
         {comparisonWarning && <p role="alert" className="text-xs text-amber-200">{comparisonWarning}</p>}
+        {comparison.length > 0 && <ModelComparisonChart runs={comparison} />}
         {comparison.length > 0 && <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead><tr className="border-b border-white/10"><th className="p-2">Rang</th><th className="p-2">Run ID</th><th className="p-2">Dataset</th><th className="p-2">MAE</th><th className="p-2">RMSE</th><th className="p-2">R²</th></tr></thead>

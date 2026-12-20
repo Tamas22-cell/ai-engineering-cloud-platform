@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {adapterGroups,adapterPoints,timingStats} from '../src/app/adapterChart.mjs';
+const a={base_model_id:'m',evaluation_dataset_id:'d',evaluator_id:'e',evaluation_performed_by_this_module:true,report_sha256:'a',method:'lora',metrics:{score:0}};
+const b={...a,report_sha256:'b',method:'qlora',metrics:{loss:1}};
+test('adapter contexts separated by dataset, evaluator, base model and provenance',()=>assert.deepEqual(adapterGroups([a,b,{...b,evaluation_dataset_id:'x'},{...b,evaluator_id:'y'},{...b,base_model_id:'z'},{...b,evaluation_performed_by_this_module:false}]).map(g=>g.reports.length),[2,1,1,1,1]));
+test('missing metric stays null, observed zero remains zero',()=>assert.deepEqual(adapterPoints([a,b],'score').map(p=>p.value),[0,null]));
+test('inherited metrics are not reported',()=>assert.equal(adapterPoints([{...a,metrics:Object.create({score:9})}],'score')[0].value,null));
+test('timing stats use valid samples only',()=>assert.deepEqual(timingStats([0,2,4,10,null,-1,Infinity]),{count:4,missing:3,median:3,p95:10,max:10}));
+test('no timings yield null statistics',()=>assert.deepEqual(timingStats([null]),{count:0,missing:1,median:null,p95:null,max:null}));

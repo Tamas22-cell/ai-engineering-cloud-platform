@@ -7,6 +7,8 @@ import VllmInferencePanel from './VllmInferencePanel';
 import HumanApprovalPanel from './HumanApprovalPanel';
 import PromptManagementPanel from './PromptManagementPanel';
 import AiSecurityLab from './AiSecurityLab';
+import DependencyHistoryPanel from './DependencyHistoryPanel';
+import {appendDependencySample,type DependencySample} from './dependencyHistory.mjs';
 import report from './llm_benchmark_report.json';
 
 type Auth = { access_token: string; refresh_token: string };
@@ -64,6 +66,7 @@ export function GovernanceView({ auth, onNavigate }: Props) {
 }
 
 function IntegrationCheck() {
+  const [history,setHistory]=useState<DependencySample[]>([]);
   const [result, setResult] = useState<{ redis: string; langfuse: string; checkedAt: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -74,15 +77,24 @@ function IntegrationCheck() {
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true); setError(''); setResult(null);
+    const start=performance.now();
     const timeout = setTimeout(() => controller.abort(), 20000);
     try {
       const response = await fetch('/backend/health/integrations', { cache: 'no-store', signal: controller.signal });
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const data = await response.json();
       if (!['connected', 'disconnected'].includes(data.redis) || !['configured', 'not_configured'].includes(data.langfuse)) throw new Error('Unexpected health response');
-      if (pending.current === controller) setResult({ redis: data.redis, langfuse: data.langfuse, checkedAt: new Date().toISOString() });
+      if (pending.current === controller) {
+        const at=new Date().toISOString();
+        setResult({redis:data.redis,langfuse:data.langfuse,checkedAt:at});
+        setHistory(old=>appendDependencySample(old,{at,ms:performance.now()-start,ok:true,redis:data.redis,langfuse:data.langfuse}));
+      }
     } catch (err) {
-      if (pending.current === controller) setError(err instanceof Error ? err.message : 'Integration check unavailable');
+      if (pending.current === controller) {
+        setError(err instanceof Error ? err.message : 'Integration check unavailable');
+        const sample={at:new Date().toISOString(),ms:performance.now()-start,ok:false};
+        setHistory(old=>appendDependencySample(old,sample));
+      }
     } finally {
       clearTimeout(timeout);
       if (pending.current === controller) { pending.current = null; setBusy(false); }
@@ -97,6 +109,7 @@ function IntegrationCheck() {
       <div className="rounded-lg bg-white/5 p-3">Langfuse: {result.langfuse.replace('_', ' ')}</div>
       <p className="sm:col-span-2 text-xs text-slate-400">Checked: {new Date(result.checkedAt).toLocaleString()} · Langfuse delivery not tested.</p>
     </div>}
+    <DependencyHistoryPanel history={history} disabled={busy} onClear={()=>setHistory([])} />
   </Section>;
 }
 
