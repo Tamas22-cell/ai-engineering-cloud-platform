@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import { useState } from 'react';
+import QuantumResultChart from './QuantumResultChart';
 import type { Dispatch, SetStateAction } from 'react';
 
 type Auth = {
@@ -106,8 +107,7 @@ export default function QuantumView({ auth, setAuth }: {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {algorithms.map(item => {
           const result = results[item.id];
-          const counts = result?.counts as Record<string, number> | undefined;
-          const total = counts ? Object.values(counts).reduce((a,b) => a+b, 0) : 0;
+
 
           return (
             <section key={item.id} className="rounded-xl border border-[#303747] bg-[#141827] p-5">
@@ -136,21 +136,7 @@ export default function QuantumView({ auth, setAuth }: {
                 {busy === item.id ? 'Running...' : 'Run algorithm'}
               </button>
 
-              {counts && total > 0 && (
-                <div className="mt-4 space-y-2">
-                  {Object.entries(counts).sort().map(([state,count]) => (
-                    <div key={state}>
-                      <div className="flex justify-between text-xs text-gray-300">
-                        <span>|{state}&#10217;</span><span>{count}</span>
-                      </div>
-                      <div className="h-2 rounded bg-[#252c3b]">
-                        <div className="h-2 rounded bg-violet-500"
-                          style={{width: `${count/total*100}%`}} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+              {result && <QuantumResultChart id={item.id} result={result} />}
 
               {result && (
                 <pre className="mt-4 max-h-64 overflow-auto rounded bg-[#0d1117] p-3 text-xs text-emerald-400">
