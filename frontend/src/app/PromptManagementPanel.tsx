@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { PromptVersionChart } from './GovernanceCharts';
 
 type PromptVersion = {
   name: string;
@@ -118,6 +119,7 @@ export default function PromptManagementPanel({ authorizedGet }: Props) {
       {error && <p className="text-red-400">{error}</p>}
       {busy && <p className="text-cyan-400">Processing...</p>}
 
+      <PromptVersionChart versions={versions} />
       {versions.map(v => (
         <div key={v.version} className="rounded-xl border border-slate-700 p-4">
           <div className="flex justify-between">

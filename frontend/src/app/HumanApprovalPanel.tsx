@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, useRef } from "react";
+import { ApprovalChart } from "./GovernanceCharts";
 
 type Approval = {
   approval_id: string;
@@ -27,11 +28,13 @@ export default function HumanApprovalPanel({ request }: Props) {
   const [error, setError] = useState("");
   const [output, setOutput] = useState("");
   const [loaded, setLoaded] = useState(false);
+  const [checkedAt, setCheckedAt] = useState(0);
   const inFlight = useRef(false);
 
   async function refresh() {
     const response = await request("/approvals/list");
     setApprovals(response);
+    setCheckedAt(Date.now());
     setLoaded(true);
   }
 
@@ -120,6 +123,7 @@ export default function HumanApprovalPanel({ request }: Props) {
       </div>
 
       <p className="text-xs text-slate-400">Counts reflect the last loaded 50 records; consumed approvals are excluded. Use Refresh to load current records.</p>
+      <ApprovalChart records={approvals} loaded={loaded} checkedAt={checkedAt} />
       <textarea
         aria-label="Agent task"
         value={task}
