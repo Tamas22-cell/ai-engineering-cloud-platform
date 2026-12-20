@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { budgetSummary } from './budgetMetrics.mjs';
 
 type Auth = { access_token: string; refresh_token: string };
 type FinOpsStatus = { pricing_configured: boolean; pricing_model: string; vercel_billing_configured: boolean; render_billing_connected: boolean };
@@ -36,6 +37,9 @@ export default function FinOpsView({ auth, onNavigate }: { auth: Auth | null; on
   const [renderEntryLoading, setRenderEntryLoading] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [budget, setBudget] = useState('');
+  const [warningThreshold, setWarningThreshold] = useState(80);
+  const budgetState = report ? budgetSummary(report, budget, warningThreshold) : null;
 
   useEffect(() => {
     let active = true;
@@ -199,7 +203,7 @@ export default function FinOpsView({ auth, onNavigate }: { auth: Auth | null; on
       {!auth && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-400/5 p-4 text-sm text-amber-200"><span>Sign in to view your personal report.</span><button type="button" onClick={() => onNavigate('agents')} className="rounded-lg bg-amber-300 px-4 py-2 font-semibold text-slate-950 hover:bg-amber-200">Sign in on Agents</button></div>}
       {loading && <p className="text-sm text-slate-400">Loading usage data…</p>}
       {error && <div role="alert" className="rounded-xl border border-rose-400/30 bg-rose-400/5 p-4 text-sm text-rose-200">{error}</div>}
-      {report && <>
+      {auth && report && <>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Metric label="RAG requests" value={report.requests.toLocaleString()} />
           <Metric label="Bemeneti tokenek" value={report.input_tokens.toLocaleString()} />
@@ -208,6 +212,19 @@ export default function FinOpsView({ auth, onNavigate }: { auth: Auth | null; on
         </div>
         <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-300">
           Priced requests: {report.priced_requests} / {report.requests}. Costs can only be calculated when both token prices are configured. {report.note}
+        </div>
+        <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 space-y-3">
+          <h3 className="font-semibold">Personal RAG cost budget · rolling 30 days</h3>
+          <p className="text-xs text-slate-400">Session-local comparison against recorded estimated RAG costs only. Not a provider spending cap or external notification. Settings reset when leaving this workspace or changing sessions.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-sm">Budget (USD)<input type="number" min="0.01" max="1000000" step="0.01" value={budget} onChange={event => setBudget(event.target.value)} placeholder="Enter budget" className="mt-1 block w-full rounded-lg border border-white/15 bg-slate-900 p-2" /></label>
+            <label className="text-sm">Warning threshold (%)<input type="number" min="1" max="100" step="1" value={warningThreshold} onChange={event => setWarningThreshold(Number(event.target.value))} className="mt-1 block w-full rounded-lg border border-white/15 bg-slate-900 p-2" /></label>
+          </div>
+          {budgetState?.status === 'invalid' ? <p className="text-sm text-slate-400">Enter a positive budget and a threshold from 1 to 100.</p> : budgetState?.status === 'unavailable' ? <p role="status" className="text-sm text-amber-300">Cost coverage is incomplete or unavailable. Budget status cannot be assessed reliably.</p> : budgetState && budgetState.utilization !== null ? <>
+            <div className="flex flex-wrap justify-between gap-2 text-sm"><span>{usd(report.estimated_cost_usd)} / {usd(budget)}</span><strong>{budgetState.utilization.toFixed(1)}%</strong></div>
+            <div role="progressbar" aria-label="Estimated RAG budget utilization" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, budgetState.utilization)} className="h-3 overflow-hidden rounded-full bg-slate-800"><div className={budgetState.status === 'exceeded' ? 'h-full bg-red-400' : budgetState.status === 'warning' ? 'h-full bg-amber-400' : 'h-full bg-cyan-400'} style={{ width: Math.min(100, budgetState.utilization) + '%' }} /></div>
+            <p role="status" className="text-sm">{budgetState.status === 'exceeded' ? 'Estimated budget reached or exceeded.' : budgetState.status === 'warning' ? 'Warning threshold reached.' : 'Below warning threshold.'} Remaining: {usd(String(budgetState.remaining))}.</p>
+          </> : null}
         </div>
         <div className="overflow-x-auto rounded-xl border border-white/10">
           <table className="w-full min-w-[600px] text-left text-sm">
