@@ -7,6 +7,9 @@ import AgentsView from './AgentsView';
 import MlopsView from './MlopsView';
 import QuantumView from './QuantumView';
 import LiveApiObservability from './LiveApiObservability';
+import { CiRunChart, ServiceDependencyChart } from './InfrastructureCharts';
+import AuditEventChart from './AuditEventChart';
+import SkillsEvidencePanel from './SkillsEvidencePanel';
 import DataEngineeringView from './DataEngineeringView';
 import FinOpsView from './FinOpsView';
 import AiSecurityLab from './AiSecurityLab';
@@ -202,7 +205,7 @@ export default function HomePage() {
             <FinOpsView key={auth?.access_token ?? "anonymous"} auth={auth} onNavigate={navigate} />
           )}
           {active === 'security' && (
-            <SecurityView auth={auth} setAuth={setAuth} />
+            <SecurityView key={auth?.access_token ?? 'anonymous'} auth={auth} setAuth={setAuth} />
           )}
           {active === 'skills' && <SkillsView onNavigate={navigate} auth={auth} />}
           {active === 'performance' && <PerformanceView />}
@@ -590,10 +593,10 @@ function SkillsView({ onNavigate, auth }: { onNavigate: (page: string) => void; 
     return () => { cancelled = true; };
   }, []);
   const skills = [
-    { name: 'Python Backend', detail: 'FastAPI service, authentication and live health checks.', status: 'API live', page: 'overview' },
+    { name: 'Python Backend', detail: 'FastAPI service, authentication and live health checks.', status: cloudStatus === 'Core services online' ? 'Core services online' : cloudStatus, page: 'overview' },
     { name: 'Cloud Infrastructure', detail: 'Vercel frontend, Render API and PostgreSQL health checks.', status: cloudStatus, page: 'infra' },
     { name: 'Docker / Kubernetes', detail: 'Docker Compose and Kubernetes manifests passed CI validation; no live cluster deployment verified.', status: kubernetesStatus, page: 'devops' },
-    { name: 'CI/CD', detail: 'Recent GitHub Actions runs are displayed directly.', status: 'Live runs', page: 'devops' },
+    { name: 'CI/CD', detail: 'Recent GitHub Actions runs are displayed directly.', status: 'Open CI history', page: 'devops' },
     { name: 'AI Agent Development', detail: 'Agent chat and saved workflow history.', status: auth ? 'Signed in' : 'Sign-in required', page: 'agents' },
     { name: 'RAG Engineering', detail: 'PDF upload, indexing, Q&A and source citations.', status: auth ? 'Signed in' : 'Sign-in required', page: 'rag' },
     { name: 'MLOps', detail: 'Training, artifact versions, active prediction and verified rollback.', status: 'Admin activation', page: 'mlops' },
@@ -606,6 +609,7 @@ function SkillsView({ onNavigate, auth }: { onNavigate: (page: string) => void; 
         <h2 className="text-xl font-semibold">Platform features and readiness</h2>
         <p className="mt-1 text-sm text-[#9AA3AE]">This list shows the application's current capabilities. Features requiring sign-in or external integrations are labeled separately.</p>
       </div>
+      <SkillsEvidencePanel items={skills} onNavigate={onNavigate} />
       <div className="rounded-xl border border-white/5 bg-[#11151C] divide-y divide-white/5">
         {skills.map(skill => (
           <div key={skill.name} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -826,6 +830,7 @@ function DevOpsView() {
             ))}
           </div>
         )}
+        {ciStatus === 'available' && <CiRunChart runs={ciRuns} />}
         <p className="text-xs text-slate-500">Summary covers only the latest five runs returned by the GitHub API, not the entire history.</p>
         {ciRuns.length > 0 && <div className="divide-y divide-white/10 rounded-lg border border-white/10">
           {ciRuns.map(run => {
@@ -934,6 +939,7 @@ function InfrastructureView({ auth }: { auth: SharedAuth | null }) {
         <div className="rounded-xl border border-white/10 bg-white/5 p-5"><h3 className="text-sm text-slate-400">Redis</h3><p className="mt-2 text-xl font-semibold" role="status">{redis}</p><p className="mt-2 text-xs text-slate-400">Real PING from the backend; connection details are never sent to the browser.</p></div>
         <div className="rounded-xl border border-white/10 bg-white/5 p-5"><h3 className="text-sm text-slate-400">Langfuse exporter</h3><p className="mt-2 text-xl font-semibold" role="status">{langfuse}</p><p className="mt-2 text-xs text-slate-400">Configured keys alone do not verify trace delivery.</p><button type="button" onClick={() => void verifyInfrastructureLangfuse()} disabled={!auth || langfuseProbeBusy} className="mt-3 rounded border border-cyan-400/40 px-3 py-2 text-sm text-cyan-200 disabled:opacity-50">{langfuseProbeBusy ? 'Checking…' : 'Verify Langfuse delivery'}</button>{!auth && <p className="mt-2 text-xs text-amber-200">Sign in with an admin or developer account.</p>}</div>
       </div>
+      <ServiceDependencyChart api={api} db={db} redis={redis} langfuse={langfuse} />
       <p className="text-xs text-slate-400">{checkedAt ? `Last checked: ${checkedAt}` : 'Checking in progress'}. A network error alone does not prove an outage.</p>
       <div className="rounded-xl border border-white/10 bg-white/5 p-5 space-y-3">
         <h3 className="font-semibold">Provider dashboards</h3>
@@ -950,7 +956,7 @@ function InfrastructureView({ auth }: { auth: SharedAuth | null }) {
 
 type SecurityAccount = { id: string; email: string; role: string; is_active: boolean };
 type SecurityAuditEvent = { id: string; event_type: string; user_id: string | null; ip_address: string | null; created_at: string };
-type CiRun = { id: number; name: string; status: string; conclusion: string | null; html_url: string; head_sha: string; created_at: string };
+type CiRun = { event?: string; head_branch?: string; id: number; name: string; status: string; conclusion: string | null; html_url: string; head_sha: string; created_at: string };
 type CiRunsResponse = { workflow_runs?: CiRun[] };
 
 function SecurityView({ auth, setAuth }: { auth: SharedAuth | null; setAuth: (value: SharedAuth | null) => void }) {
@@ -1065,7 +1071,8 @@ function SecurityView({ auth, setAuth }: { auth: SharedAuth | null; setAuth: (va
         <div><h3 className="font-semibold">Security audit log</h3><p className="text-xs text-slate-400">Latest 50 events · admin access only</p></div>
         {auditState === 'loading' && <p role="status" className="text-sm text-slate-400">Loading audit events...</p>}
         {auditState === 'error' && <p role="alert" className="text-sm text-amber-300">Audit events could not be loaded.</p>}
-        {auditState === 'ready' && (auditEvents.length === 0
+        {state === 'verified' && auditState === 'ready' && <AuditEventChart events={auditEvents} />}
+        {state === 'verified' && auditState === 'ready' && (auditEvents.length === 0
           ? <p className="text-sm text-slate-400">No audit events recorded yet.</p>
           : <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="text-slate-400"><th className="py-2 pr-4">Time</th><th className="py-2 pr-4">Event</th><th className="py-2">Account ID</th></tr></thead><tbody>
             {auditEvents.map(event => <tr key={event.id} className="border-t border-white/10"><td className="py-2 pr-4 whitespace-nowrap">{new Date(event.created_at).toLocaleString()}</td><td className="py-2 pr-4">{event.event_type}</td><td className="py-2 font-mono text-xs">{event.user_id || '—'}</td></tr>)}
