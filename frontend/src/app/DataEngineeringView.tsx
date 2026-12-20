@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import DataQualityChartPanel from './DataQualityChartPanel';
 
 type Profile = { name: string; rows: number; columns: { name: string; missing: number; unique: number; examples: string[] }[]; duplicateRows: number; error?: string };
 
@@ -93,6 +94,7 @@ export default function DataEngineeringView() {
         {([['File', profile.name], ['Rows', String(profile.rows)], ['Columns', String(profile.columns.length)], ['Duplicate rows', String(profile.duplicateRows)]] as const).map(([label, value]) =>
           <div key={label} className="rounded-lg border border-white/10 p-4"><p className="text-xs text-slate-400">{label}</p><p className="mt-2 break-words font-semibold">{value}</p></div>)}
       </div>
+      <DataQualityChartPanel profile={profile} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="font-semibold">Column quality report</h3>
         <button type="button" onClick={downloadReport} className="rounded-lg bg-cyan-500 px-4 py-2 text-sm font-medium text-slate-950 hover:bg-cyan-400">Download JSON report</button>
