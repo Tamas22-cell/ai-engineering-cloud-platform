@@ -2,7 +2,7 @@ from core.audit import save_audit_event
 
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool, field_validator
 
 from core.dependencies import get_current_user
 from core.rbac import require_role
@@ -30,10 +30,17 @@ router = APIRouter(
 class ApprovalRequest(BaseModel):
     task: str = Field(min_length=1, max_length=4000)
 
+    @field_validator("task")
+    @classmethod
+    def reject_blank_task(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Task must not be blank")
+        return value
+
 
 class ApprovalDecision(BaseModel):
     approval_id: str = Field(min_length=1, max_length=36)
-    approved: bool
+    approved: StrictBool
     reason: str = Field(default="", max_length=1000)
 
 
