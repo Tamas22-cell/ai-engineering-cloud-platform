@@ -525,34 +525,23 @@ function Placeholder({
 
 function SkillsView({ onNavigate, auth }: { onNavigate: (page: string) => void; auth: SharedAuth | null }) {
   const [cloudStatus, setCloudStatus] = useState('Checking...');
-  const [kubernetesStatus, setKubernetesStatus] = useState('Checking CI...');
+  type Evidence = { ci: string; infrastructure: string; audit: string; commit: string; completedAt: string; url: string };
+  const [ciEvidence, setCiEvidence] = useState<Evidence | null | undefined>(undefined);
   const [securityStatus, setSecurityStatus] = useState('Checking JWT...');
-  const [securityAuditPassed, setSecurityAuditPassed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    async function verifyKubernetes() {
+    async function verifyCi() {
       try {
-        const runs = await fetch('https://api.github.com/repos/Tamas22-cell/ai-engineering-cloud-platform/actions/runs?branch=main&status=success&per_page=1', { cache: 'no-store', signal: AbortSignal.timeout(12000) });
-        if (!runs.ok) throw new Error('GitHub CI unavailable');
-        const runData = await runs.json() as { workflow_runs?: Array<{ id: number }> };
-        const runId = runData.workflow_runs?.[0]?.id;
-        if (!runId) throw new Error('No successful CI run');
-        const jobs = await fetch(`https://api.github.com/repos/Tamas22-cell/ai-engineering-cloud-platform/actions/runs/${runId}/jobs?per_page=100`, { cache: 'no-store', signal: AbortSignal.timeout(12000) });
-        if (!jobs.ok) throw new Error('CI jobs unavailable');
-        const jobData = await jobs.json() as { jobs?: Array<{ name: string; conclusion: string | null }> };
-        const required = ['docker-compose-validation', 'kubernetes-validation'];
-        const passed = required.every(name => jobData.jobs?.some(job => job.name === name && job.conclusion === 'success'));
-        const audited = jobData.jobs?.some(job => job.name === 'security-audit' && job.conclusion === 'success') ?? false;
-        if (!cancelled) {
-          setKubernetesStatus(passed ? 'Docker/K8s CI passed' : 'CI validation missing');
-          setSecurityAuditPassed(audited);
-        }
+        const response = await fetch('/api/readiness-ci', { cache: 'no-store', signal: AbortSignal.timeout(14000) });
+        if (!response.ok) throw new Error('CI evidence unavailable');
+        const result = await response.json() as Evidence;
+        if (!cancelled) setCiEvidence(result);
       } catch {
-        if (!cancelled) setKubernetesStatus('CI status unavailable');
+        if (!cancelled) setCiEvidence(null);
       }
     }
-    void verifyKubernetes();
+    void verifyCi();
     return () => { cancelled = true; };
   }, []);
 
@@ -602,15 +591,22 @@ function SkillsView({ onNavigate, auth }: { onNavigate: (page: string) => void; 
     void checkCloud();
     return () => { cancelled = true; };
   }, []);
+  const ciPending = ciEvidence === undefined ? 'Checking CI...' : 'CI status unavailable';
+  const kubernetesStatus = !ciEvidence ? ciPending : ciEvidence.infrastructure === 'passed' ? 'Docker/K8s CI passed'
+    : ciEvidence.infrastructure === 'failed' ? 'Docker/K8s CI failed' : 'CI validation not verified';
+  const ciStatus = !ciEvidence ? ciPending : ciEvidence.ci === 'passed' ? 'Main CI passed'
+    : ciEvidence.ci === 'failed' ? 'Main CI failed' : 'Main CI not verified';
+  const auditStatus = ciEvidence?.audit === 'passed' ? 'Dependency audit passed'
+    : ciEvidence?.audit === 'failed' ? 'Dependency audit failed' : securityStatus;
   const skills = [
     { name: 'Python Backend', detail: 'FastAPI service, authentication and live health checks.', status: cloudStatus === 'Core services online' ? 'Core services online' : cloudStatus, page: 'overview' },
     { name: 'Cloud Infrastructure', detail: 'Vercel frontend, Render API and PostgreSQL health checks.', status: cloudStatus, page: 'infra' },
-    { name: 'Docker / Kubernetes', detail: 'Docker Compose and Kubernetes manifests passed CI validation; no live cluster deployment verified.', status: kubernetesStatus, page: 'devops' },
-    { name: 'CI/CD', detail: 'Recent GitHub Actions runs are displayed directly.', status: 'Open CI history', page: 'devops' },
+    { name: 'Docker / Kubernetes', detail: 'CI checks Docker Compose and Kubernetes manifests; no live cluster deployment verified.', status: kubernetesStatus, page: 'devops' },
+    { name: 'CI/CD', detail: 'Status of the latest completed main CI workflow.', status: ciStatus, page: 'devops' },
     { name: 'AI Agent Development', detail: 'Agent chat and saved workflow history.', status: auth ? 'Signed in' : 'Sign-in required', page: 'agents' },
     { name: 'RAG Engineering', detail: 'PDF upload, indexing, Q&A and source citations.', status: auth ? 'Signed in' : 'Sign-in required', page: 'rag' },
     { name: 'MLOps', detail: 'Training, artifact versions, active prediction and verified rollback.', status: 'Admin activation', page: 'mlops' },
-    { name: 'Security & Access', detail: 'GitHub CI dependency audit; JWT authentication and penetration testing require separate verification.', status: securityAuditPassed ? 'Dependency audit passed' : securityStatus, page: 'security' },
+    { name: 'Security & Access', detail: `JWT session: ${securityStatus}. ${ciEvidence?.audit === 'passed' ? 'CI dependency audit passed.' : ciEvidence?.audit === 'failed' ? 'CI dependency audit failed.' : 'CI dependency audit not verified.'} This is not a penetration test.`, status: auditStatus, page: 'security' },
   ];
 
   return (
@@ -620,6 +616,14 @@ function SkillsView({ onNavigate, auth }: { onNavigate: (page: string) => void; 
         <p className="mt-1 text-sm text-[#9AA3AE]">This list shows the application's current capabilities. Features requiring sign-in or external integrations are labeled separately.</p>
       </div>
       <SkillsEvidencePanel items={skills} onNavigate={onNavigate} />
+      {ciEvidence ? (
+        <a className="inline-block text-xs text-cyan-300 underline" href={ciEvidence.url} target="_blank" rel="noopener noreferrer">
+          GitHub CI evidence · {ciEvidence.commit.slice(0, 7)} · {new Date(ciEvidence.completedAt).toLocaleString('hu-HU')}
+        </a>
+      ) : ciEvidence === null ? (
+        <a className="inline-block text-xs text-cyan-300 underline" href="https://github.com/Tamas22-cell/ai-engineering-cloud-platform/actions/workflows/ci.yml" target="_blank" rel="noopener noreferrer">Check CI evidence on GitHub</a>
+      ) : null}
+
       <div className="rounded-xl border border-white/5 bg-[#11151C] divide-y divide-white/5">
         {skills.map(skill => (
           <div key={skill.name} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -628,7 +632,7 @@ function SkillsView({ onNavigate, auth }: { onNavigate: (page: string) => void; 
               <div className="mt-1 text-xs text-[#9AA3AE]">{skill.detail}</div>
             </div>
             <div className="flex shrink-0 items-center gap-3">
-              <span className={`text-xs px-2 py-1 rounded ${skill.status === 'Live runs' || ['API live', 'Live runs', 'Core services online', 'Signed in', 'Docker/K8s CI passed', 'Dependency audit passed'].includes(skill.status) ? 'bg-emerald-500/15 text-emerald-300' : skill.status === 'Sign-in required' || skill.status === 'Admin activation' ? 'bg-cyan-500/15 text-cyan-200' : 'bg-amber-500/15 text-amber-300'}`}>{skill.status}</span>
+              <span className={`text-xs px-2 py-1 rounded ${skill.status === 'Live runs' || ['API live', 'Live runs', 'Core services online', 'Signed in', 'Docker/K8s CI passed', 'Main CI passed', 'Dependency audit passed', 'JWT verified'].includes(skill.status) ? 'bg-emerald-500/15 text-emerald-300' : skill.status === 'Sign-in required' || skill.status === 'Admin activation' ? 'bg-cyan-500/15 text-cyan-200' : 'bg-amber-500/15 text-amber-300'}`}>{skill.status}</span>
               <button type="button" onClick={() => onNavigate(skill.page)} className="rounded border border-white/15 px-3 py-1.5 text-xs text-slate-200 hover:bg-white/5">Open</button>
             </div>
           </div>
