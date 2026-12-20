@@ -1,5 +1,5 @@
 {
-  "dataset": "platform-rag-semantic-retrieval-v1",
+  "dataset": "platform-rag-semantic-retrieval-v2",
   "description": "Small domain-specific benchmark. Every query is labeled with the passage that directly answers it. Real query and passage embeddings are generated at run time using the configured embedding provider.",
   "top_k": 3,
   "passages": [
@@ -31,27 +31,147 @@
   "queries": [
     {
       "question": "How does the private PDF question answering feature retrieve evidence and show its sources?",
-      "relevant_passage_ids": ["rag"]
+      "relevant_passage_ids": [
+        "rag"
+      ]
     },
     {
       "question": "Which read-only blockchain tools can return the Bitcoin block hash and Solana slot?",
-      "relevant_passage_ids": ["blockchain"]
+      "relevant_passage_ids": [
+        "blockchain"
+      ]
     },
     {
       "question": "What quantum algorithms does the platform run, and what classical reference is used for QAOA?",
-      "relevant_passage_ids": ["quantum"]
+      "relevant_passage_ids": [
+        "quantum"
+      ]
     },
     {
       "question": "What can a viewer do compared with a developer and an administrator?",
-      "relevant_passage_ids": ["security"]
+      "relevant_passage_ids": [
+        "security"
+      ]
     },
     {
       "question": "Where are the frontend, API, database and cache hosted or stored?",
-      "relevant_passage_ids": ["deployment"]
+      "relevant_passage_ids": [
+        "deployment"
+      ]
     },
     {
       "question": "Which health endpoint checks whether the database is connected?",
-      "relevant_passage_ids": ["backend"]
+      "relevant_passage_ids": [
+        "backend"
+      ]
+    },
+    {
+      "question": "Which framework powers the Python API?",
+      "relevant_passage_ids": [
+        "backend"
+      ]
+    },
+    {
+      "question": "What does the readiness health check verify?",
+      "relevant_passage_ids": [
+        "backend"
+      ]
+    },
+    {
+      "question": "How does the backend expose service health?",
+      "relevant_passage_ids": [
+        "backend"
+      ]
+    },
+    {
+      "question": "Where are document vector embeddings stored?",
+      "relevant_passage_ids": [
+        "rag"
+      ]
+    },
+    {
+      "question": "Which similarity method retrieves relevant document chunks?",
+      "relevant_passage_ids": [
+        "rag"
+      ]
+    },
+    {
+      "question": "How are private PDF documents processed before retrieval?",
+      "relevant_passage_ids": [
+        "rag"
+      ]
+    },
+    {
+      "question": "Can the MCP server retrieve Ethereum block data?",
+      "relevant_passage_ids": [
+        "blockchain"
+      ]
+    },
+    {
+      "question": "Which tool category provides Solana wallet balances?",
+      "relevant_passage_ids": [
+        "blockchain"
+      ]
+    },
+    {
+      "question": "Can blockchain tools retrieve Bitcoin block height?",
+      "relevant_passage_ids": [
+        "blockchain"
+      ]
+    },
+    {
+      "question": "Which algorithm estimates ground-state energy?",
+      "relevant_passage_ids": [
+        "quantum"
+      ]
+    },
+    {
+      "question": "Which quantum algorithm solves the Max-Cut problem?",
+      "relevant_passage_ids": [
+        "quantum"
+      ]
+    },
+    {
+      "question": "How is the QAOA result compared against a classical optimum?",
+      "relevant_passage_ids": [
+        "quantum"
+      ]
+    },
+    {
+      "question": "Which authentication mechanism protects private APIs?",
+      "relevant_passage_ids": [
+        "security"
+      ]
+    },
+    {
+      "question": "Which role can promote models to production?",
+      "relevant_passage_ids": [
+        "security"
+      ]
+    },
+    {
+      "question": "Can developers register models and record metrics?",
+      "relevant_passage_ids": [
+        "security"
+      ]
+    },
+    {
+      "question": "Which hosting platform runs the frontend?",
+      "relevant_passage_ids": [
+        "deployment"
+      ]
+    },
+    {
+      "question": "Where is the Python API hosted?",
+      "relevant_passage_ids": [
+        "deployment"
+      ]
+    },
+    {
+      "question": "What is Redis used for in the platform?",
+      "relevant_passage_ids": [
+        "deployment"
+      ]
     }
   ]
 }

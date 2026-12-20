@@ -1,5 +1,7 @@
 """Optional Ragas evaluator for public benchmark reports, not private PDFs."""
 import argparse
+import hashlib
+from core.benchmark_provenance import validate_benchmark_input
 import asyncio
 import json
 import math
@@ -39,6 +41,11 @@ async def main():
     from ragas.llms import llm_factory
     from ragas.metrics.collections import Faithfulness, ContextPrecision, ContextRecall
     rows = json.loads(args.input.read_text(encoding="utf-8"))
+
+    provenance = validate_benchmark_input(
+        rows,
+        Path(__file__).parent / "rag" / "evaluation_dataset.json",
+    )
     client_options = {"timeout": 300.0, "max_retries": 1}
     if args.provider == "ollama":
         client_options.update(base_url="http://127.0.0.1:11434/v1", api_key="ollama")
@@ -51,6 +58,12 @@ async def main():
         }
         report = await score_rows(rows, scorers)
     report.update({"engine": "ragas", "engine_version": version("ragas"), "judge_model": args.model, "judge_provider": args.provider})
+    report["input_hash"] = hashlib.sha256(
+        args.input.read_bytes()
+    ).hexdigest()
+
+    report.update(provenance)
+
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False), encoding="utf-8")
 
 if __name__ == "__main__":
