@@ -1,3 +1,4 @@
+import PerformanceChartPanel from './PerformanceChartPanel';
 export default function PerformanceView() {
   const tests = [
     { name: 'Baseline', duration: '3 min', vus: 50, requests: '8,244', throughput: '45.56', p95: '6.31 ms', p99: '171.28 ms', limit: '500 ms / 1,000 ms' },
@@ -22,6 +23,7 @@ export default function PerformanceView() {
           </div>
         ))}
       </div>
+      <PerformanceChartPanel />
       <div className="grid gap-4 lg:grid-cols-2">
         {tests.map(test => (
           <article key={test.name} className="rounded-xl border border-white/10 bg-[#11151C] p-5">
