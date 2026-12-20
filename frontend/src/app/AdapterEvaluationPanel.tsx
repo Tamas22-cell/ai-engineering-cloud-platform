@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type Dispatch, type SetStateAction } from 'react';
+import AdapterComparisonChart from './AdapterComparisonChart';
 type Auth = { access_token: string; refresh_token: string };
 type Run = { id: string; status: string; dataset_version: string | null };
 
@@ -114,6 +115,7 @@ export default function AdapterEvaluationPanel({ auth, runs, setAuth }: { auth: 
 
     {importStatus && <p role="status" className="text-emerald-300">{importStatus}</p>}
     {reports.length > 0 && <>
+      <AdapterComparisonChart reports={reports} />
       <button type="button" onClick={() => setReports([])} className="rounded border border-white/20 px-2 py-1 text-xs">Clear imported reports</button>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
