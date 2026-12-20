@@ -2,8 +2,15 @@ import structlog
 from openai import AsyncOpenAI
 
 from core.config import settings
+from core.circuit_breaker import CircuitBreaker
 
 logger = structlog.get_logger()
+
+PROVIDER_BREAKERS = {
+    "openai": CircuitBreaker(5, 30, 70),
+    "huggingface": CircuitBreaker(5, 30, 250),
+    "ollama": CircuitBreaker(5, 30, 130),
+}
 
 
 def create_llm_client() -> AsyncOpenAI:
@@ -29,7 +36,7 @@ def create_huggingface_client() -> AsyncOpenAI:
     )
 
 
-async def generate_response(message: str, max_output_tokens: int = 300) -> str:
+async def _generate_response(message: str, max_output_tokens: int = 300) -> str:
     provider = settings.llm_provider.lower()
     if provider == "ollama":
         import httpx
@@ -90,3 +97,21 @@ async def generate_response(message: str, max_output_tokens: int = 300) -> str:
                     output_tokens=usage.output_tokens,
                     total_tokens=usage.total_tokens)
     return response.output_text
+
+
+async def generate_response(
+    message: str,
+    max_output_tokens: int = 300,
+) -> str:
+    provider = settings.llm_provider.lower()
+    breaker = PROVIDER_BREAKERS.get(provider)
+
+    if breaker is None:
+        raise RuntimeError("Unsupported LLM provider")
+
+    return await breaker.call(
+        lambda: _generate_response(
+            message,
+            max_output_tokens,
+        )
+    )

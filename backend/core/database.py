@@ -11,6 +11,11 @@ engine = create_async_engine(
     future=True,
     pool_pre_ping=True,
     pool_recycle=300,
+    pool_timeout=5,
+    connect_args={
+        "timeout": 5,
+        "command_timeout": 30,
+    },
 )
 AsyncSessionLocal = async_sessionmaker(
     engine,
