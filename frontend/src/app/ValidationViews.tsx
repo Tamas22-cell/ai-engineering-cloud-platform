@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import QualityChartPanel from './QualityChartPanel';
 
 const repo = 'https://github.com/Tamas22-cell/ai-engineering-cloud-platform';
 
@@ -19,6 +20,7 @@ export function QualityView() {
   return <div className="space-y-5">
     <Header title="AI Quality Assurance" description="Recorded local retrieval benchmark · December 20, 2026. Project-owner terminal results, not live inference telemetry." />
     <Metrics items={ [['Recall@3', '100%'], ['MRR@3', '100%'], ['Questions', '24']] } />
+    <QualityChartPanel />
     <Section title="Retrieval benchmark">
       <p>Dataset: platform-rag-semantic-retrieval-v2 · 6 passages · top-k 3.</p>
       <p>Provider: Ollama · nomic-embed-text · 1,536 dimensions (zero-padded to the storage dimension).</p>
