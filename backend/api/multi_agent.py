@@ -1,16 +1,10 @@
-import structlog
-from agents.postgres_memory import record_workflow_run
-
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from core.dependencies import get_current_user
 from core.rbac import require_role
 from core.rate_limit import rate_limit
-from agents.multi_agent_orchestrator import (
-    AGENTS,
-    run_multi_agent,
-)
+from agents.multi_agent_orchestrator import AGENTS
 
 router = APIRouter(
     prefix="/multi-agent",
@@ -50,37 +44,3 @@ async def multi_agent_run(
         detail="Human approval required. Use /approvals/request and /approvals/execute."
     )
 
-    result = await run_multi_agent(data.task)
-
-    timings = {
-        trace["agent"]: trace["duration_ms"]
-        for trace in result["traces"]
-    }
-
-    statuses = [t["status"] for t in result["traces"]]
-
-    status = (
-        "failed" if statuses[-1] == "failed"
-        else "partial" if any(s != "success" for s in statuses)
-        else "success"
-    )
-
-    try:
-        await record_workflow_run(
-            user_id=str(user.id),
-            thread_id=result["run_id"],
-            task=data.task,
-            status=status,
-            duration_ms=result["total_duration_ms"],
-            step_timings=timings,
-        )
-        result["persisted"] = True
-
-    except Exception as exc:
-        structlog.get_logger().warning(
-            "multi_agent_persistence_failed",
-            error=type(exc).__name__,
-        )
-        result["persisted"] = False
-
-    return result
