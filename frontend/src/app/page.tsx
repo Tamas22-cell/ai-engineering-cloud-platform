@@ -10,6 +10,7 @@ import LiveApiObservability from './LiveApiObservability';
 import { CiRunChart, ServiceDependencyChart } from './InfrastructureCharts';
 import AuditEventChart from './AuditEventChart';
 import SkillsEvidencePanel from './SkillsEvidencePanel';
+import WorkspaceExplorer from './WorkspaceExplorer';
 import DataEngineeringView from './DataEngineeringView';
 import FinOpsView from './FinOpsView';
 import AiSecurityLab from './AiSecurityLab';
@@ -229,7 +230,11 @@ function OverviewView({ onNavigate, auth }: { onNavigate: (page: string) => void
 
   useEffect(() => {
     let active = true;
+    let checking = false;
     async function checkBackend() {
+      if (!active || checking || document.hidden) return;
+      checking = true;
+      try {
       try {
         const live = await fetch('/backend/health/live', { cache: 'no-store', signal: AbortSignal.timeout(20000) });
         if (!active) return;
@@ -239,6 +244,7 @@ function OverviewView({ onNavigate, auth }: { onNavigate: (page: string) => void
         if (!active) return;
         setApiStatus('offline');
         setDatabaseStatus('Unavailable');
+        setIntegrationStatus(null);
         return;
       }
 
@@ -259,6 +265,7 @@ function OverviewView({ onNavigate, auth }: { onNavigate: (page: string) => void
       } catch {
         if (active) setIntegrationStatus(null);
       }
+      } finally { checking = false; }
     }
 
     void checkBackend();
@@ -410,6 +417,7 @@ function OverviewView({ onNavigate, auth }: { onNavigate: (page: string) => void
         </div>
       </div>
 
+      <WorkspaceExplorer items={navItems} onNavigate={onNavigate} />
       <h3 className="text-lg font-semibold">Engineering modules</h3>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
