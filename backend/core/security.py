@@ -22,7 +22,7 @@ from core.config import settings
 
 def create_access_token(user_id: str) -> str:
     expires = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
-    payload = {'sub': user_id, 'exp': expires, 'type': 'access'}
+    payload = {'sub': str(user_id), 'exp': expires, 'type': 'access'}
     return jwt.encode(payload, settings.secret_key, algorithm=settings.algorithm)
 
 
@@ -41,3 +41,4 @@ def create_refresh_token(user_id: str) -> str:
         settings.secret_key,
         algorithm=settings.algorithm,
     )
+

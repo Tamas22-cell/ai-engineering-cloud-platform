@@ -1,4 +1,4 @@
-﻿from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import jwt
 from jwt.exceptions import InvalidTokenError as JWTError
@@ -28,6 +28,7 @@ async def get_current_user(
             credentials.credentials,
             settings.secret_key,
             algorithms=[settings.algorithm],
+            options={"require": ["exp", "sub", "type"]},
         )
         if payload.get("type") != "access":
             raise JWTError("Invalid token type")
@@ -56,3 +57,4 @@ async def get_current_user(
         )
 
     return user
+

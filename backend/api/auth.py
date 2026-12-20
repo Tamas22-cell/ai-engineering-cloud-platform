@@ -106,6 +106,7 @@ async def refresh_access_token(
             data.refresh_token,
             settings.secret_key,
             algorithms=[settings.algorithm],
+            options={"require": ["exp", "sub", "type", "jti"]},
         )
         if payload.get("type") != "refresh":
             raise JWTError("Invalid token type")
@@ -151,6 +152,7 @@ async def logout(
             data.refresh_token,
             settings.secret_key,
             algorithms=[settings.algorithm],
+            options={"require": ["exp", "sub", "type", "jti"]},
         )
 
         if (
@@ -179,3 +181,4 @@ async def logout(
     except Exception:
         logging.getLogger(__name__).exception("audit write failed: logout_success")
     return {"message": "Logged out successfully"}
+

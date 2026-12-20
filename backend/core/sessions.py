@@ -11,6 +11,7 @@ async def save_refresh_token(token: str) -> None:
         token,
         settings.secret_key,
         algorithms=[settings.algorithm],
+        options={"require": ["exp", "sub", "type", "jti"]},
     )
 
     if payload.get("type") != "refresh" or not payload.get("jti"):
@@ -48,6 +49,7 @@ async def is_refresh_token_active(token: str) -> bool:
             token,
             settings.secret_key,
             algorithms=[settings.algorithm],
+            options={"require": ["exp", "sub", "type", "jti"]},
         )
     except InvalidTokenError:
         return False
@@ -77,6 +79,7 @@ async def consume_refresh_token(token: str) -> bool:
             token,
             settings.secret_key,
             algorithms=[settings.algorithm],
+            options={"require": ["exp", "sub", "type", "jti"]},
         )
     except InvalidTokenError:
         return False
@@ -95,3 +98,4 @@ async def consume_refresh_token(token: str) -> bool:
         return stored_user == str(payload["sub"])
     finally:
         await client.aclose()
+
