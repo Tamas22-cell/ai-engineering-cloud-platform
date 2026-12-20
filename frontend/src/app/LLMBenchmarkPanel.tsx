@@ -1,3 +1,4 @@
+import { scalingMetrics } from './operationalMetrics.mjs';
 
 type BenchmarkResult = {
   concurrency: number;
@@ -25,6 +26,7 @@ export default function LLMBenchmarkPanel({
   report: BenchmarkReport;
 }) {
   const results = report.results;
+  const baseline = results.find(r => r.concurrency === 1)?.throughput_tokens_per_second ?? 0;
 
   const peak = Math.max(
     0,
@@ -54,7 +56,7 @@ export default function LLMBenchmarkPanel({
         {[
           { label: "Peak Throughput", value: `${peak.toFixed(2)} tok/s` },
           { label: "Successful Requests", value: `${successful}/${total}` },
-          { label: "Error Rate", value: `${total ? (failed / total * 100).toFixed(2) : "N/A"}%` },
+          { label: "Error Rate", value: total ? `${(failed / total * 100).toFixed(2)}%` : "N/A" },
         ].map(metric => (
           <div key={metric.label} className="rounded-lg bg-black/30 p-4">
             <p className="text-xs text-slate-400">{metric.label}</p>
@@ -95,7 +97,7 @@ export default function LLMBenchmarkPanel({
         <table className="w-full text-sm text-left">
           <thead className="text-cyan-300">
             <tr>
-              {["Concurrency", "P50 (s)", "P95 (s)", "P99 (s)", "TTFT (ms)", "Success"].map(h => (
+              {["Concurrency", "P50 (s)", "P95 (s)", "P99 (s)", "TTFT (ms)", "Speedup", "Efficiency", "Success"].map(h => (
                 <th key={h} className="p-3">{h}</th>
               ))}
             </tr>
@@ -109,6 +111,8 @@ export default function LLMBenchmarkPanel({
                 <td className="p-3">{format(r.latency_p95)}</td>
                 <td className="p-3">{format(r.latency_p99)}</td>
                 <td className="p-3">{format(r.average_ttft_ms)}</td>
+                <td className="p-3">{format(scalingMetrics(r.throughput_tokens_per_second, baseline, r.concurrency).speedup)}×</td>
+                <td className="p-3">{format(scalingMetrics(r.throughput_tokens_per_second, baseline, r.concurrency).efficiency)}%</td>
                 <td className="p-3 text-emerald-400">
                   {r.successful}/{r.requests}
                 </td>
@@ -120,7 +124,7 @@ export default function LLMBenchmarkPanel({
 
       <p className="text-xs text-slate-400">
         Recorded benchmark: {report.timestamp}.
-        Local GPU measurements, not live cloud telemetry.
+        Local GPU measurements, not live cloud telemetry. Speedup = throughput / concurrency-1 throughput. Efficiency = speedup / concurrency × 100; it is not GPU utilization.
       </p>
     </section>
   );

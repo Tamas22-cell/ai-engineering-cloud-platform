@@ -20,3 +20,17 @@ Backups contain sensitive data. Use a protected workstation and restrict directo
 ## AI quality configuration
 
 Quality gate and regression thresholds reject Boolean, non-numeric, non-finite, and out-of-range values. Parameterized tests cover invalid inputs. This is configuration hardening, not new model evaluation or production promotion enforcement.
+
+## Restore verification
+
+Run locally against the Compose database service:
+
+```powershell
+powershell -NoProfile -File scripts/verify-postgres-restore.ps1 -BackupPath backups/<archive>.dump
+```
+
+The restore helper verifies the sidecar checksum, validates the archive, restores without owner/ACL changes into a unique isolated database, checks public table count, reports elapsed duration and drops only the database it successfully created. It does not verify all data, encrypt archives, or test hosted recovery. Run on a trusted local backup only. Execution is not yet verified on the workstation.
+
+## Observability and LLMOps
+
+Health probes collect up to 60 samples per endpoint, prevent overlapping runs, pause automatic polling in hidden tabs and report nearest-rank P95, mean, failures and HTTP status. These are browser round-trip measurements. Recorded GPU concurrency results expose speedup and scaling efficiency relative to concurrency one, not live GPU utilization.
