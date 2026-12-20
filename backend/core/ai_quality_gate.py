@@ -27,7 +27,8 @@ def evaluate_quality_gate(
     results = []
 
     for name, minimum in thresholds.items():
-        if not math.isfinite(minimum) or not 0 <= minimum <= 1:
+        if (not isinstance(minimum, (int, float)) or isinstance(minimum, bool)
+                or not math.isfinite(minimum) or not 0 <= minimum <= 1):
             raise ValueError(f"Invalid threshold: {name}")
 
         value = metrics.get(name)
