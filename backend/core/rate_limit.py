@@ -1,4 +1,4 @@
-﻿import hashlib
+import hashlib
 
 import redis.asyncio as redis
 from fastapi import HTTPException, Request, status
@@ -22,6 +22,8 @@ def rate_limit(max_requests: int, window_seconds: int = 60):
         client = redis.from_url(
             settings.redis_url,
             decode_responses=True,
+            socket_connect_timeout=3,
+            socket_timeout=3,
         )
 
         try:

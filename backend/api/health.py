@@ -10,6 +10,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import settings
+from core.resilience import retry_async
+from core.circuit_breaker import CircuitBreaker
 from core.database import get_db
 from core.langfuse_tracing import create_langfuse_exporter
 from core.rbac import require_role
@@ -19,6 +21,12 @@ from opentelemetry.sdk.trace.export import SpanExportResult
 
 router = APIRouter(prefix="/health", tags=["health"])
 logger = structlog.get_logger()
+
+redis_breaker = CircuitBreaker(
+    failure_threshold=3,
+    recovery_timeout=20,
+    timeout=6,
+)
 
 
 class _ProbeSpanCollector(SpanProcessor):
@@ -51,7 +59,10 @@ async def readiness(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, str]:
     try:
-        await db.execute(text("SELECT 1"))
+        await asyncio.wait_for(
+            db.execute(text("SELECT 1")),
+            timeout=3.0,
+        )
 
         return {
             "status": "ready",
@@ -85,7 +96,19 @@ async def integration_health() -> dict[str, str]:
             socket_connect_timeout=2,
             socket_timeout=2,
         )
-        await client.ping()
+        await redis_breaker.call(
+            lambda: retry_async(
+                client.ping,
+                retry_on=(
+                    redis.ConnectionError,
+                    redis.TimeoutError,
+                    TimeoutError,
+                ),
+                attempts=2,
+                timeout=2.0,
+                base_delay=0.2,
+            )
+        )
         redis_status = "connected"
     except Exception:
         redis_status = "disconnected"

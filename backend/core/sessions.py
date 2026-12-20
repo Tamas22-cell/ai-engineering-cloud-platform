@@ -22,7 +22,12 @@ async def save_refresh_token(token: str) -> None:
     if ttl <= 0:
         raise ValueError("Expired refresh token")
 
-    client = redis.from_url(settings.redis_url, decode_responses=True)
+    client = redis.from_url(
+        settings.redis_url,
+        decode_responses=True,
+        socket_connect_timeout=3,
+        socket_timeout=3,
+    )
     try:
         await client.set(
             f"refresh_token:{payload['jti']}",
@@ -34,7 +39,12 @@ async def save_refresh_token(token: str) -> None:
 
 
 async def revoke_refresh_token(jti: str) -> None:
-    client = redis.from_url(settings.redis_url, decode_responses=True)
+    client = redis.from_url(
+        settings.redis_url,
+        decode_responses=True,
+        socket_connect_timeout=3,
+        socket_timeout=3,
+    )
     try:
         await client.delete(f"refresh_token:{jti}")
     finally:
@@ -61,7 +71,12 @@ async def is_refresh_token_active(token: str) -> bool:
     ):
         return False
 
-    client = redis.from_url(settings.redis_url, decode_responses=True)
+    client = redis.from_url(
+        settings.redis_url,
+        decode_responses=True,
+        socket_connect_timeout=3,
+        socket_timeout=3,
+    )
     try:
         stored_user_id = await client.get(
             f"refresh_token:{payload['jti']}"
@@ -91,7 +106,12 @@ async def consume_refresh_token(token: str) -> bool:
     ):
         return False
 
-    client = redis.from_url(settings.redis_url, decode_responses=True)
+    client = redis.from_url(
+        settings.redis_url,
+        decode_responses=True,
+        socket_connect_timeout=3,
+        socket_timeout=3,
+    )
     try:
         key = f"refresh_token:{payload['jti']}"
         stored_user = await client.execute_command("GETDEL", key)
