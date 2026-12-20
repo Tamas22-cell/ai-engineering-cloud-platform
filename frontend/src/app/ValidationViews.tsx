@@ -45,6 +45,12 @@ export function RecoveryView() {
       <p>Historical comparison: 14 public tables restored on November 25, 2026.</p>
       <p className="text-[#9AA3AE]">Table count verifies schema recovery, not exhaustive row-by-row data integrity.</p>
     </Section>
+    <Section title="Local recovery automation">
+      <p>Backup script creates a custom-format archive and SHA-256 sidecar. Restore verification checks the checksum before restoring into a randomly named temporary database, verifies public tables, and reports elapsed time.</p>
+      <p className="text-amber-300">Script available; actual execution on the local workstation is not yet verified.</p>
+      <p><Source path="/blob/main/scripts/backup-postgres.ps1">Backup script</Source></p>
+      <p><Source path="/blob/main/scripts/verify-postgres-restore.ps1">Isolated restore verification script</Source></p>
+    </Section>
     <Section title="Production recovery controls">
       <p className="text-amber-300">Not verified: scheduled encrypted off-site backups, production restore, measured RPO and RTO.</p>
       <p>Proposed objectives: RPO 24 hours, RTO 4 hours. These are targets, not measured results.</p>
