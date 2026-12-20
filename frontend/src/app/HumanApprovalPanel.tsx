@@ -1,7 +1,9 @@
 
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
+import { approvalBreakdown } from "./governanceChart.mjs";
+import { parseApprovalRecords } from "./approvalRecords.mjs";
 import { ApprovalChart } from "./GovernanceCharts";
 
 type Approval = {
@@ -31,12 +33,34 @@ export default function HumanApprovalPanel({ request }: Props) {
   const [checkedAt, setCheckedAt] = useState(0);
   const inFlight = useRef(false);
 
-  async function refresh() {
-    const response = await request("/approvals/list");
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    setLoaded(false);
+    setApprovals([]);
+    setCheckedAt(0);
+    const response = parseApprovalRecords(await request("/approvals/list", { signal }));
+    if (signal?.aborted) return;
     setApprovals(response);
     setCheckedAt(Date.now());
     setLoaded(true);
-  }
+  }, [request]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    inFlight.current = true;
+    setBusy(true);
+    setError("");
+    void refresh(controller.signal).catch(err => {
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Unable to load approvals");
+    }).finally(() => {
+      if (!controller.signal.aborted) {
+        inFlight.current = false;
+        setBusy(false);
+      }
+    });
+    return () => { controller.abort(); inFlight.current = false; };
+  }, [refresh]);
+
+  const counts = approvalBreakdown(approvals, checkedAt);
 
   async function action(
     path: string,
@@ -116,18 +140,20 @@ export default function HumanApprovalPanel({ request }: Props) {
               {status}
             </p>
             <p className="text-2xl font-bold text-cyan-300">
-              {loaded ? approvals.filter(a => !a.consumed_at && a.status === status).length : "—"}
+              {loaded ? counts.find(row => row.label === status)?.count ?? 0 : "—"}
             </p>
           </div>
         ))}
       </div>
 
-      <p className="text-xs text-slate-400">Counts reflect the last loaded 50 records; consumed approvals are excluded. Use Refresh to load current records.</p>
-      <ApprovalChart records={approvals} loaded={loaded} checkedAt={checkedAt} />
+      <p className="text-xs text-slate-400">Counts and chart use the same lifecycle classification for the latest 50 records. Expired and consumed records are separate.</p>
+      {loaded ? <p role="status" className="text-sm text-slate-400">{approvals.length ? `${approvals.length} records loaded` : "No approval requests yet."} · Updated {new Date(checkedAt).toLocaleTimeString()}</p> : <p role="status" className="text-sm text-slate-400">{busy ? "Loading approval records…" : error ? "Approval records unavailable. Use Refresh to retry." : "Approval records not loaded."}</p>}
+      {loaded && <ApprovalChart records={approvals} loaded={loaded} checkedAt={checkedAt} />}
       <textarea
         aria-label="Agent task"
         value={task}
         onChange={e => setTask(e.target.value)}
+        disabled={busy}
         maxLength={4000}
         placeholder="Enter an AI agent task..."
         className="w-full rounded-lg border border-slate-700 bg-black/30 p-3 text-white"
@@ -164,7 +190,7 @@ export default function HumanApprovalPanel({ request }: Props) {
           }}
           className="rounded-lg bg-slate-700 px-4 py-2 text-white disabled:opacity-40"
         >
-          Refresh
+          {busy ? "Working…" : "Refresh"}
         </button>
       </div>
 
@@ -213,7 +239,7 @@ export default function HumanApprovalPanel({ request }: Props) {
               </p>
 
               <div className="flex flex-wrap gap-2">
-                {item.status === "PENDING" && !expired && (
+                {item.status === "PENDING" && !item.consumed_at && !expired && (
                   <>
                     <button
                       disabled={busy}
