@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_db
 from core.dependencies import get_current_user
+from core.rbac import require_role
 
 router = APIRouter(prefix="/finops", tags=["FinOps"])
 logger = structlog.get_logger()
@@ -37,7 +38,7 @@ async def get_finops_status():
 
 
 @router.get("/cloud-billing")
-async def get_cloud_billing(user=Depends(get_current_user)):
+async def get_cloud_billing(user=Depends(require_role("admin"))):
     """Fetch the last 30 days of Vercel FOCUS charges for admins only."""
     if user.role != "admin":
         raise HTTPException(status_code=403, detail="Admin access required")
@@ -167,7 +168,7 @@ async def fetch_vercel_billing():
 
 
 @router.get("/render-billing")
-async def list_render_billing_entries(user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def list_render_billing_entries(user=Depends(require_role("admin")), db: AsyncSession = Depends(get_db)):
     """List manually recorded Render invoices for admins."""
     if user.role != "admin":
         raise HTTPException(status_code=403, detail="Admin access required")
@@ -189,7 +190,7 @@ async def list_render_billing_entries(user=Depends(get_current_user), db: AsyncS
 
 
 @router.post("/render-billing")
-async def add_render_billing_entry(request: Request, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def add_render_billing_entry(request: Request, user=Depends(require_role("admin")), db: AsyncSession = Depends(get_db)):
     """Record a Render invoice total from the Render Dashboard."""
     if user.role != "admin":
         raise HTTPException(status_code=403, detail="Admin access required")
@@ -240,7 +241,7 @@ async def add_render_billing_entry(request: Request, user=Depends(get_current_us
 
 
 @router.delete("/render-billing/{entry_id}")
-async def delete_render_billing_entry(entry_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def delete_render_billing_entry(entry_id: str, user=Depends(require_role("admin")), db: AsyncSession = Depends(get_db)):
     """Delete a manually recorded Render invoice."""
     if user.role != "admin":
         raise HTTPException(status_code=403, detail="Admin access required")

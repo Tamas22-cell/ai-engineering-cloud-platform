@@ -12,7 +12,7 @@ from models.model_registry import RegisteredModel
 from models.model_run import ModelRun
 from mlops.metrics import summarize_metrics
 
-router = APIRouter(prefix="/mlops/models", tags=["MLOps"])
+router = APIRouter(dependencies=[Depends(require_role("admin", "developer", "viewer"))], prefix="/mlops/models", tags=["MLOps"])
 
 
 class ModelCreate(BaseModel):

@@ -18,7 +18,7 @@ def request(path, ip):
 
 def mock_redis(count):
     pipe = MagicMock()
-    pipe.execute = AsyncMock(return_value=[count, True])
+    pipe.execute = AsyncMock(return_value=[count, True, 45])
     client = MagicMock()
     client.aclose = AsyncMock()
     client.pipeline.return_value.__aenter__.return_value = pipe

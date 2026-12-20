@@ -27,7 +27,7 @@ async def test_login_rate_limit():
     pipe.expire = MagicMock()
     pipe.execute = AsyncMock()
     pipe.execute.side_effect = [
-        [n, True] for n in range(1, 7)
+        [n, True, 60] for n in range(1, 7)
     ]
 
     client = MagicMock()
@@ -53,7 +53,7 @@ async def test_register_rate_limit():
     pipe.expire = MagicMock()
     pipe.execute = AsyncMock()
     pipe.execute.side_effect = [
-        [n, True] for n in range(1, 5)
+        [n, True, 60] for n in range(1, 5)
     ]
 
     client = MagicMock()

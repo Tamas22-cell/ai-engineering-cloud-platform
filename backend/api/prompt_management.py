@@ -1,7 +1,8 @@
-﻿from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from core.dependencies import get_current_user
+from core.rbac import require_role
 from core.rate_limit import rate_limit
 from core.audit import save_audit_event
 
@@ -34,7 +35,7 @@ class ActivationRequest(BaseModel):
 )
 async def register(
     data: PromptRequest,
-    user=Depends(get_current_user),
+    user=Depends(require_role("admin", "developer")),
 ):
     try:
         result = await register_prompt(
@@ -83,7 +84,7 @@ async def active(
 )
 async def activate(
     data: ActivationRequest,
-    user=Depends(get_current_user),
+    user=Depends(require_role("admin", "developer")),
 ):
     try:
         result = await activate_version(
@@ -118,7 +119,7 @@ class CompareRequest(BaseModel):
 )
 async def compare(
     data: CompareRequest,
-    user=Depends(get_current_user),
+    user=Depends(require_role("admin", "developer")),
 ):
     rows = await list_versions(str(user.id), data.name)
 
