@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 
 type Approval = {
   approval_id: string;
@@ -26,18 +26,24 @@ export default function HumanApprovalPanel({ request }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [output, setOutput] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const inFlight = useRef(false);
 
   async function refresh() {
     const response = await request("/approvals/list");
     setApprovals(response);
+    setLoaded(true);
   }
 
   async function action(
     path: string,
     body?: object
   ) {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setError("");
+    if (path === "/approvals/execute") setOutput("");
 
     try {
       const response = await request(path, {
@@ -70,6 +76,7 @@ export default function HumanApprovalPanel({ request }: Props) {
           : "Request failed"
       );
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
@@ -106,13 +113,15 @@ export default function HumanApprovalPanel({ request }: Props) {
               {status}
             </p>
             <p className="text-2xl font-bold text-cyan-300">
-              {approvals.filter(a => a.status === status).length}
+              {loaded ? approvals.filter(a => !a.consumed_at && a.status === status).length : "—"}
             </p>
           </div>
         ))}
       </div>
 
+      <p className="text-xs text-slate-400">Counts reflect the last loaded 50 records; consumed approvals are excluded. Use Refresh to load current records.</p>
       <textarea
+        aria-label="Agent task"
         value={task}
         onChange={e => setTask(e.target.value)}
         maxLength={4000}
@@ -135,6 +144,8 @@ export default function HumanApprovalPanel({ request }: Props) {
         <button
           disabled={busy}
           onClick={async () => {
+            if (inFlight.current) return;
+            inFlight.current = true;
             setBusy(true);
             setError("");
 
@@ -143,6 +154,7 @@ export default function HumanApprovalPanel({ request }: Props) {
             } catch (err) {
               setError(String(err));
             } finally {
+              inFlight.current = false;
               setBusy(false);
             }
           }}
@@ -159,7 +171,7 @@ export default function HumanApprovalPanel({ request }: Props) {
       )}
 
       {error && (
-        <div className="rounded-lg bg-red-500/10 p-3 text-red-400">
+        <div role="alert" className="rounded-lg bg-red-500/10 p-3 text-red-400">
           {error}
         </div>
       )}
@@ -234,11 +246,11 @@ export default function HumanApprovalPanel({ request }: Props) {
                   !expired && (
                     <button
                       disabled={busy}
-                      onClick={() =>
-                        action("/approvals/execute", {
-                          approval_id: item.approval_id,
-                        })
-                      }
+                      onClick={() => {
+                        if (window.confirm("Execute this approved task? The approval is single-use.")) {
+                          void action("/approvals/execute", { approval_id: item.approval_id });
+                        }
+                      }}
                       className="rounded-lg bg-cyan-700 px-4 py-2 text-white disabled:opacity-40"
                     >
                       Execute Approved Workflow
