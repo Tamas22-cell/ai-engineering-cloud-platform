@@ -10,6 +10,9 @@ import LiveApiObservability from './LiveApiObservability';
 import DataEngineeringView from './DataEngineeringView';
 import FinOpsView from './FinOpsView';
 import AiSecurityLab from './AiSecurityLab';
+import PerformanceView from './PerformanceView';
+import { QualityView, RecoveryView, ReadinessView } from './ValidationViews';
+import { LlmOpsView, AgentControlView, GovernanceView, AutomationView } from './OperationsViews';
 
 type SharedAuth = { access_token: string; refresh_token: string };
 
@@ -37,6 +40,14 @@ const navItems = [
   { id: 'finops', label: 'FinOps', icon: '💰' },
   { id: 'security', label: 'Security', icon: '🔒' },
   { id: 'skills', label: 'Skills', icon: '🎯' },
+  { id: 'performance', label: 'Performance', icon: '📈' },
+  { id: 'quality', label: 'AI Quality', icon: '🧠' },
+  { id: 'recovery', label: 'Disaster Recovery', icon: '💾' },
+  { id: 'readiness', label: 'Production Readiness', icon: '📋' },
+  { id: 'llmops', label: 'LLMOps', icon: '⚙️' },
+  { id: 'agent-control', label: 'Agent Control', icon: '🤖' },
+  { id: 'governance', label: 'AI Governance', icon: '🛡️' },
+  { id: 'automation', label: 'Automation Hub', icon: '🔗' },
 ];
 
 export default function HomePage() {
@@ -184,6 +195,14 @@ export default function HomePage() {
             <SecurityView auth={auth} setAuth={setAuth} />
           )}
           {active === 'skills' && <SkillsView onNavigate={setActive} auth={auth} />}
+          {active === 'performance' && <PerformanceView />}
+          {active === 'quality' && <QualityView />}
+          {active === 'recovery' && <RecoveryView />}
+          {active === 'readiness' && <ReadinessView />}
+          {active === 'llmops' && <LlmOpsView onNavigate={setActive} />}
+          {active === 'agent-control' && authRestored && <AgentControlView auth={auth} onNavigate={setActive} />}
+          {active === 'governance' && authRestored && <GovernanceView auth={auth} onNavigate={setActive} />}
+          {active === 'automation' && <AutomationView onNavigate={setActive} />}
         </main>
       </div>
     </div>
