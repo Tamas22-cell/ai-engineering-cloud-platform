@@ -1,0 +1,1 @@
+export function budgetSummary(report: { estimated_cost_usd: string; requests: number; priced_requests: number }, input: string, threshold: number): { status: 'invalid' | 'unavailable' | 'exceeded' | 'warning' | 'ok'; utilization: number | null; remaining: number | null };

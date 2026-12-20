@@ -199,7 +199,7 @@ export default function HomePage() {
             <ObservabilityView telemetry={ragTelemetry} auth={auth} />
           )}
           {active === 'finops' && authRestored && (
-            <FinOpsView auth={auth} onNavigate={navigate} />
+            <FinOpsView key={auth?.access_token ?? "anonymous"} auth={auth} onNavigate={navigate} />
           )}
           {active === 'security' && (
             <SecurityView auth={auth} setAuth={setAuth} />
