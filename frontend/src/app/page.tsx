@@ -11,6 +11,7 @@ import DataEngineeringView from './DataEngineeringView';
 import FinOpsView from './FinOpsView';
 import AiSecurityLab from './AiSecurityLab';
 import PerformanceView from './PerformanceView';
+import { QualityView, RecoveryView, ReadinessView } from './ValidationViews';
 
 type SharedAuth = { access_token: string; refresh_token: string };
 
@@ -39,6 +40,9 @@ const navItems = [
   { id: 'security', label: 'Security', icon: '🔒' },
   { id: 'skills', label: 'Skills', icon: '🎯' },
   { id: 'performance', label: 'Performance', icon: '📈' },
+  { id: 'quality', label: 'AI Quality', icon: '🧠' },
+  { id: 'recovery', label: 'Disaster Recovery', icon: '💾' },
+  { id: 'readiness', label: 'Production Readiness', icon: '📋' },
 ];
 
 export default function HomePage() {
@@ -187,6 +191,9 @@ export default function HomePage() {
           )}
           {active === 'skills' && <SkillsView onNavigate={setActive} auth={auth} />}
           {active === 'performance' && <PerformanceView />}
+          {active === 'quality' && <QualityView />}
+          {active === 'recovery' && <RecoveryView />}
+          {active === 'readiness' && <ReadinessView />}
         </main>
       </div>
     </div>
