@@ -73,6 +73,54 @@ async def record_workflow_run(user_id: str, thread_id: str, task: str,
                "step_timings": json.dumps(step_timings)})
 
 
+async def complete_workflow_run(user_id: str, thread_id: str, task: str,
+                                answer: str, duration_ms: float,
+                                step_timings: dict[str, float]) -> None:
+    """Append one completed turn and record success in a single transaction.
+
+    Lock the owner/thread row only while persisting, never during inference.
+    Concurrent answers can use the same prior snapshot, but neither completed
+    turn replaces the other. The latest five turns are retained.
+    """
+    import json
+    from uuid import uuid4
+
+    if not isinstance(answer, str) or not answer.strip():
+        raise ValueError("Completed workflow answer cannot be empty")
+    params = {"user_id": user_id, "thread_id": thread_id}
+    async with engine.begin() as connection:
+        await connection.execute(text(_CREATE))
+        await connection.execute(text(_RUNS_CREATE))
+        # Also serialize first-time writers to an initially absent row.
+        await connection.execute(text("""
+            INSERT INTO agent_workflow_history (user_id, thread_id)
+            VALUES (:user_id, :thread_id)
+            ON CONFLICT (user_id, thread_id) DO NOTHING
+        """), params)
+        row = await connection.execute(text("""
+            SELECT history FROM agent_workflow_history
+            WHERE user_id=:user_id AND thread_id=:thread_id
+            FOR UPDATE
+        """), params)
+        history = row.scalar_one()
+        updated = (history + [
+            {"role": "user", "content": task},
+            {"role": "assistant", "content": answer},
+        ])[-10:]
+        await connection.execute(text("""
+            UPDATE agent_workflow_history
+            SET history=CAST(:history AS jsonb), updated_at=NOW()
+            WHERE user_id=:user_id AND thread_id=:thread_id
+        """), {**params, "history": json.dumps(updated, ensure_ascii=False)})
+        await connection.execute(text("""
+            INSERT INTO agent_workflow_runs
+            (id, user_id, thread_id, task, status, duration_ms, step_timings)
+            VALUES (:id, :user_id, :thread_id, :task, 'success',
+                    :duration_ms, CAST(:step_timings AS jsonb))
+        """), {**params, "id": str(uuid4()), "task": task,
+               "duration_ms": duration_ms, "step_timings": json.dumps(step_timings)})
+
+
 async def list_workflow_runs(user_id: str, limit: int = 20) -> list[dict]:
     async with engine.begin() as connection:
         await connection.execute(text(_RUNS_CREATE))

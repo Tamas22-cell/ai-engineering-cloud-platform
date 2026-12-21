@@ -20,7 +20,7 @@ async def exercise():
     from models.audit_log import AuditLog
     from agents import planner_executor_reviewer as workflow
     from agents import multi_agent_orchestrator as multi
-    from agents.postgres_memory import load_history
+    from agents.postgres_memory import load_history, complete_workflow_run
     from main import app
 
     assert settings.database_url == guard["EXPECTED_DB"]
@@ -33,6 +33,8 @@ async def exercise():
     supervisor_calls = 0
     concurrent_plans = {}
     both_planning = asyncio.Event()
+    same_owner_plans = {}
+    same_owner_ready = asyncio.Event()
 
     async def workflow_llm(prompt, **kwargs):
         if prompt.startswith("You are a senior AI engineering planner."):
@@ -43,6 +45,11 @@ async def exercise():
                 if len(concurrent_plans)==2:
                     both_planning.set()
                 await asyncio.wait_for(both_planning.wait(),timeout=8)
+            if task in {"ci-same-owner-one","ci-same-owner-two"}:
+                same_owner_plans[task] = prompt
+                if len(same_owner_plans)==2:
+                    same_owner_ready.set()
+                await asyncio.wait_for(same_owner_ready.wait(),timeout=8)
             if "ci-provider-failure" in prompt:
                 raise RuntimeError("private synthetic provider diagnostic")
             if "ci-provider-timeout" in prompt:
@@ -128,6 +135,40 @@ async def exercise():
                 assert [h["content"] for h in await load_history(ua,thread) if h["role"]=="user"] == ["ci-private-owner-alpha","ci-owner-followup","ci-concurrent-alpha"]
                 assert [h["content"] for h in await load_history(ub,thread) if h["role"]=="user"] == ["ci-other-owner","ci-concurrent-beta"]
                 checks["concurrent_same_uuid_cross_owner_isolation"] = True
+
+                # Two overlapping invocations on a new thread by the SAME user.
+                # Both planners start without history, both completed pairs persist.
+                same_thread = str(uuid4())
+                async with client_for(ua) as ca, client_for(ua) as cb:
+                    await asyncio.gather(
+                        expect(ca,"POST","/agents/workflow",200,json={"task":"ci-same-owner-one","thread_id":same_thread}),
+                        expect(cb,"POST","/agents/workflow",200,json={"task":"ci-same-owner-two","thread_id":same_thread}),
+                    )
+                assert same_owner_ready.is_set()
+                assert all("No previous conversation." in p for p in same_owner_plans.values())
+                saved = await load_history(ua,same_thread)
+                assert [h["role"] for h in saved] == ["user","assistant","user","assistant"]
+                assert {h["content"] for h in saved if h["role"]=="user"} == {"ci-same-owner-one","ci-same-owner-two"}
+                runs = await expect(a,"GET","/agents/workflow/runs",200)
+                assert len([r for r in runs if r["thread_id"]==same_thread and r["status"]=="success"]) == 2
+
+                # Existing row: concurrent appends respect the ten-message window.
+                await asyncio.gather(*(complete_workflow_run(ua,same_thread,f"ci-tail-{i}","answer",1,{}) for i in range(4)))
+                saved = await load_history(ua,same_thread)
+                assert len(saved)==10 and [h["role"] for h in saved]==["user","assistant"]*5
+                assert {f"ci-tail-{i}" for i in range(4)} <= {h["content"] for h in saved if h["role"]=="user"}
+                assert await load_history(ub,same_thread)==[]
+                # A DB constraint violation during success-record insertion must
+                # roll back the preceding history update in the same transaction.
+                before = saved
+                try:
+                    await complete_workflow_run(ua,same_thread,None,"not persisted",1,{})
+                except Exception:
+                    pass
+                else:
+                    raise AssertionError("Expected NOT NULL violation")
+                assert await load_history(ua,same_thread)==before
+                checks["atomic_same_owner_history_append_and_success_record"] = True
 
                 # Register two versions for a specialist; activate version 2.
                 name = "research_agent"

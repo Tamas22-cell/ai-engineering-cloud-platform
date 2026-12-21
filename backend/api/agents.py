@@ -133,7 +133,7 @@ async def tool_chat(
         )
 from uuid import UUID, uuid4
 from agents.planner_executor_reviewer import run_planner_executor_reviewer
-from agents.postgres_memory import load_history, save_history, record_workflow_run, list_workflow_runs
+from agents.postgres_memory import load_history, complete_workflow_run, record_workflow_run, list_workflow_runs
 
 
 class WorkflowRequest(BaseModel):
@@ -189,11 +189,9 @@ async def workflow_chat(
             ),
             timeout=120,
         )
-        await save_history(str(user.id), str(thread_id), result.get("history", []))
         duration_ms = round((perf_counter() - started) * 1000, 2)
-        await record_workflow_run(str(user.id), str(thread_id), data.task, "success", duration_ms, result.get("step_timings_ms", {}))
-        logger.info("agent_workflow_completed", thread_id=str(thread_id), duration_ms=duration_ms)
-        return WorkflowResponse(
+        # Validate the response before committing history and success evidence.
+        response = WorkflowResponse(
             thread_id=thread_id,
             response=result["final_answer"],
             plan=result["plan"],
@@ -202,6 +200,12 @@ async def workflow_chat(
             duration_ms=duration_ms,
             step_timings_ms=result.get("step_timings_ms", {}),
         )
+        await complete_workflow_run(
+            str(user.id), str(thread_id), data.task, response.response,
+            duration_ms, response.step_timings_ms,
+        )
+        logger.info("agent_workflow_completed", thread_id=str(thread_id), duration_ms=duration_ms)
+        return response
     except TimeoutError:
         await _record_failed_workflow(user, thread_id, data.task, "timeout", started)
         logger.warning("agent_workflow_timeout", thread_id=str(thread_id), timeout_seconds=120)
