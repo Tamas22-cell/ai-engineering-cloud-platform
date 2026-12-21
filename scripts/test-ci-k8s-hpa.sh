@@ -165,8 +165,9 @@ if not (
 path = Path("k8s-hpa-results.json")
 report = json.loads(path.read_text())
 report.update({
-    "status": "passed",
+    "status": "scale_down_passed",
     "scale_down_verified": True,
+    "pdb_eviction_rejected": False,
     "final_replicas": minimum,
     "final_cpu_utilization_percent": metrics["cpu"],
     "final_memory_utilization_percent": metrics["memory"],
@@ -184,3 +185,75 @@ if [[ "$recovered" != true ]]; then
   k get pods -o wide
   echo "Automatic scale-down to a ready minimum replica not observed" >&2; exit 1
 fi
+
+# Check the actual policy/v1 eviction API after the controller returns to one replica.
+# The sole synthetic Ready pod must not be voluntarily evictable.
+budget_ready=false
+for attempt in $(seq 1 24); do
+  k get pdb ai-engineering-api-pdb -o json > "$work/pdb.json"
+  k get pods -l app=ai-engineering-api -o json > "$work/pods.json"
+  if "$python" - "$work/pdb.json" "$work/pods.json" "$work/eviction.json" <<'PY'
+import json, sys
+
+pdb = json.load(open(sys.argv[1]))
+s = pdb.get("status", {})
+pods = json.load(open(sys.argv[2]))["items"]
+if not (
+    pdb["spec"]["minAvailable"] == 1
+    and s.get("observedGeneration") == pdb["metadata"]["generation"]
+    and s.get("currentHealthy") == s.get("desiredHealthy") == s.get("expectedPods") == 1
+    and s.get("disruptionsAllowed") == 0
+    and len(pods) == 1
+):
+    sys.exit(1)
+pod = pods[0]
+meta = pod["metadata"]
+if meta.get("deletionTimestamp") or not any(c["type"] == "Ready" and c["status"] == "True"
+                                            for c in pod["status"].get("conditions", [])):
+    sys.exit(1)
+with open(sys.argv[3], "w") as f:
+    json.dump({"apiVersion": "policy/v1", "kind": "Eviction",
+               "metadata": {"name": meta["name"], "namespace": meta["namespace"]},
+               "deleteOptions": {"preconditions": {"uid": meta["uid"]}}}, f)
+PY
+  then budget_ready=true; break; fi
+  sleep 5
+done
+if [[ "$budget_ready" != true ]]; then
+  k describe pdb ai-engineering-api-pdb
+  echo "Expected settled disruption budget not observed" >&2; exit 1
+fi
+
+protected_pod="$("$python" -c 'import json,sys; print(json.load(open(sys.argv[1]))["metadata"]["name"])' "$work/eviction.json")"
+if k create --raw "/api/v1/namespaces/default/pods/$protected_pod/eviction" -f "$work/eviction.json" > "$work/eviction-response.txt" 2>&1; then
+  echo "Unexpected acceptance of eviction at minimum availability" >&2; exit 1
+fi
+# A generic transport or authorization error is not a successful protection test.
+if ! grep -qi 'TooManyRequests' "$work/eviction-response.txt" || ! grep -qi 'disruption budget' "$work/eviction-response.txt"; then
+  cat "$work/eviction-response.txt"
+  echo "Expected PDB rejection was not returned" >&2; exit 1
+fi
+k get pod "$protected_pod" -o json > "$work/protected-pod.json"
+"$python" - "$work/eviction.json" "$work/protected-pod.json" <<'PY'
+import json, sys
+from pathlib import Path
+
+request = json.load(open(sys.argv[1]))
+pod = json.load(open(sys.argv[2]))
+assert pod["metadata"]["uid"] == request["deleteOptions"]["preconditions"]["uid"]
+assert not pod["metadata"].get("deletionTimestamp")
+assert any(c["type"] == "Ready" and c["status"] == "True" for c in pod["status"].get("conditions", []))
+path = Path("k8s-hpa-results.json")
+report = json.loads(path.read_text())
+report.update({
+    "status": "passed",
+    "pdb_min_available": 1,
+    "pdb_disruptions_allowed_at_minimum": 0,
+    "pdb_eviction_rejected": True,
+    "pdb_rejection_reason": "TooManyRequests",
+    "original_pod_still_ready": True,
+    "production_eviction_verified": False,
+})
+path.write_text(json.dumps(report, indent=2))
+print(json.dumps(report, indent=2))
+PY
