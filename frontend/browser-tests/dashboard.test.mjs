@@ -103,7 +103,7 @@ test('mobile: collapsed navigation and CSV profile + downloaded JSON', {timeout:
     assert.deepEqual(report.summary,{rows:3,columns:2,duplicate_rows:1});
     assert.equal(report.columns.find(x=>x.name==='y').missing_values,1);
     await input.setInputFiles({name:'invalid.csv',mimeType:'text/csv',buffer:Buffer.from('x,x\n1,2')});
-    await page.getByRole('alert').waitFor();
+    await page.locator('#workspace-content').getByRole('alert').filter({hasText:'Column names must be unique'}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Download JSON report',exact:true}).count(),0);
     assert.ok(calls.slice(beforeCalls).every(x=>x.method==='GET'),'CSV must not be sent to a backend');
     await go(page,'Production Readiness',true);
