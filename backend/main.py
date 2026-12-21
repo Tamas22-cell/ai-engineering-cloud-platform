@@ -79,6 +79,12 @@ async def safe_validation_error(request: Request, exc: RequestValidationError):
     return validation_error_response(exc)
 
 
+# Inside observability and CORS so rejected requests retain response headers
+# and are recorded by the existing monitoring middleware.
+from core.request_body_limit import BodyLimitMiddleware
+app.add_middleware(BodyLimitMiddleware)
+
+
 @app.middleware("http")
 async def request_observability(request: Request, call_next):
     """Log request metadata only; never log tokens, prompts or document contents."""
