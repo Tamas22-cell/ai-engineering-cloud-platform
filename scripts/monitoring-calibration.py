@@ -68,6 +68,32 @@ def valid(key,value):
     ) and (key!="up" or value in {0,1})
 
 
+def exceedance_runs(points, threshold):
+    """Count consecutive above-threshold samples; never bridge missing data."""
+    runs = []
+    previous = None
+    length = 0
+    for stamp, value in sorted(points.items()):
+        if value > threshold:
+            if length and stamp == previous + STEP:
+                length += 1
+            else:
+                if length:
+                    runs.append(length)
+                length = 1
+        else:
+            if length:
+                runs.append(length)
+            length = 0
+        previous = stamp
+    if length:
+        runs.append(length)
+    return {
+        "above_threshold_runs": len(runs),
+        "longest_consecutive_above_threshold_samples": max(runs, default=0),
+    }
+
+
 def build_report(series,start,end):
     stamps = set(range(start,end+1,STEP))
     total = len(stamps)
@@ -78,9 +104,10 @@ def build_report(series,start,end):
     for key, threshold in THRESHOLDS.items():
         http = key in {"p95_seconds","error_fraction"}
         applicable = healthy & traffic if http else healthy
-        values = [usable[key][t] for t in sorted(applicable) if t in usable[key]]
+        points = {t:usable[key][t] for t in applicable if t in usable[key]}
+        values = list(points.values())
         coverage = len(values)/len(applicable) if applicable else 0
-        enough = len(values)>=100 and coverage>=MIN_COVERAGE and len(usable["up"])/total>=MIN_COVERAGE
+        enough = len(values)>=100 and coverage>=MIN_COVERAGE and len(healthy)/total>=MIN_COVERAGE
         if http:
             enough = enough and len(healthy & usable["requests_per_second"].keys())/max(1,len(healthy))>=MIN_COVERAGE
         metrics[key] = {
@@ -90,6 +117,7 @@ def build_report(series,start,end):
             "p95":sorted(values)[math.ceil(.95*len(values))-1] if values else None,
             "maximum":max(values) if values else None,
             "samples_above_threshold":sum(v>threshold for v in values),
+            **exceedance_runs(points, threshold),
             "review_status":"baseline_available" if enough else "insufficient_evidence",
         }
     return {
@@ -101,6 +129,7 @@ def build_report(series,start,end):
         "up_missing_or_invalid_samples":total-len(usable["up"]),
         "up_down_samples":sum(v==0 for v in usable["up"].values()),
         "healthy_samples":len(healthy),
+        "healthy_window_fraction":round(len(healthy)/total,4),
         "healthy_low_traffic_samples":sum(t in healthy and v<MIN_TRAFFIC_RPS for t,v in usable["requests_per_second"].items()),
         "healthy_unknown_traffic_samples":len(healthy-usable["requests_per_second"].keys()),
         "min_traffic_rps_for_http_review":MIN_TRAFFIC_RPS,

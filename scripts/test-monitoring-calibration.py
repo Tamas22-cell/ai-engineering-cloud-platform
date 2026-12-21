@@ -49,6 +49,45 @@ class CalibrationTests(unittest.TestCase):
         self.assertGreater(result["healthy_unknown_traffic_samples"],0)
         self.assertEqual(result["metrics"]["error_fraction"]["review_status"],"insufficient_evidence")
 
+    def test_downtime_does_not_certify_representative_baseline(self):
+        s = self.fixture()
+        for stamp in list(s["up"])[200:]:
+            s["up"][stamp] = 0
+        result = report(s,0,1440*60)
+        self.assertEqual(result["up_valid_samples"],1441)
+        self.assertEqual(result["healthy_samples"],200)
+        self.assertTrue(all(x["review_status"]=="insufficient_evidence" for x in result["metrics"].values()))
+
+    def test_exceedance_runs_break_at_missing_down_and_equal_threshold(self):
+        s = self.fixture()
+        cpu = s["cpu_percent_of_one_core"]
+        for stamp in (0,60,120,180,240,300,360,420,480,540):
+            cpu[stamp] = 90
+        del cpu[120]
+        s["up"][240] = 0
+        cpu[360] = 80
+        result = report(s,0,1440*60)["metrics"]["cpu_percent_of_one_core"]
+        self.assertEqual(result["samples_above_threshold"],7)
+        self.assertEqual(result["above_threshold_runs"],4)
+        self.assertEqual(result["longest_consecutive_above_threshold_samples"],3)
+
+    def test_http_exceedances_do_not_bridge_idle_or_invalid_samples(self):
+        s = self.fixture()
+        for stamp in (0,60,120,180,240,300):
+            s["p95_seconds"][stamp] = 2
+        s["requests_per_second"][120] = 0
+        s["p95_seconds"][240] = math.nan
+        result = report(s,0,1440*60)["metrics"]["p95_seconds"]
+        self.assertEqual(result["samples_above_threshold"],4)
+        self.assertEqual(result["above_threshold_runs"],3)
+        self.assertEqual(result["longest_consecutive_above_threshold_samples"],2)
+
+    def test_no_exceedance_runs(self):
+        result = report(self.fixture(),0,1440*60)
+        for metric in result["metrics"].values():
+            self.assertEqual(metric["above_threshold_runs"],0)
+            self.assertEqual(metric["longest_consecutive_above_threshold_samples"],0)
+
     def test_nan_and_duplicate_timestamp(self):
         payload = {"status":"success","data":{"resultType":"matrix","result":[{"values":[[0,"NaN"],[60,"1"]]}]}}
         self.assertEqual(parse(payload,0,60),{0:None,60:1})
