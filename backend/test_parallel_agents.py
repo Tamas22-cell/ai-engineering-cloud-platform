@@ -18,4 +18,9 @@ async def main():
     print("BITCOIN TOOLS:", results[0])
     print("SOLANA TOOLS:", results[1])
 
-asyncio.run(main())
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description="Manual live agent smoke test; may call external services")
+    parser.add_argument("--confirm-live", action="store_true", required=True)
+    parser.parse_args()
+    asyncio.run(main())

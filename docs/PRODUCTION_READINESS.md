@@ -129,3 +129,7 @@ The direct model-stage PATCH no longer permits a new staging or production trans
 ## Current-commit release evidence (2026-12-21)
 
 The dashboard now resolves the observed main branch SHA and queries CI and Secret Scanning push workflows for that exact SHA. Seven required CI jobs must report success, and Secret Scanning must succeed separately. Pending runs, absent jobs, skipped checks and failed runs cannot be shown as passing automated release checks. Terraform is included in infrastructure evidence. GitHub responses are cached for up to 60 seconds per upstream request; the dashboard is a timestamped snapshot, not an instantaneous or independent release attestation. The 18 documented operational checks and final release approval remain open. No stable release tag is published automatically.
+
+## Repository test discovery audit (2026-12-21)
+
+CI now uses the configured pytest discovery paths, including the legacy backend-root test modules. The monitoring authorization and agent monitoring scripts were converted to assertion-based offline tests. The approval and orchestration suites are included. Manual live unified/parallel-agent smoke scripts require explicit `--confirm-live` and do not execute at import or pytest collection. They are not live-provider CI tests. No paid inference or blockchain requests are intentionally made by this change. The two older open PRs (#82, #84) are not automatically merged because their overlap with current code requires separate review.
