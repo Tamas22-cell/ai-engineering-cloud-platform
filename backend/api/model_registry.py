@@ -10,6 +10,7 @@ from core.dependencies import get_current_user
 from core.rbac import require_role
 from models.model_registry import RegisteredModel
 from models.model_run import ModelRun
+from models.audit_log import AuditLog
 from mlops.metrics import summarize_metrics
 
 router = APIRouter(dependencies=[Depends(require_role("admin", "developer", "viewer"))], prefix="/mlops/models", tags=["MLOps"])
@@ -67,10 +68,21 @@ async def update_stage(
     user=Depends(require_role("admin")),
     db: AsyncSession = Depends(get_db),
 ):
-    model = await db.get(RegisteredModel, model_id)
+    row = await db.execute(
+        select(RegisteredModel).where(RegisteredModel.id == model_id).with_for_update()
+    )
+    model = row.scalar_one_or_none()
     if model is None:
         raise HTTPException(status_code=404, detail="Model not found")
+    if model.stage == data.stage:
+        return model
+    if data.stage == "staging":
+        raise HTTPException(status_code=409, detail="Use the experiment staging promotion endpoint")
+    if data.stage == "production":
+        raise HTTPException(status_code=409, detail="Production promotion is not enabled")
+    previous = model.stage
     model.stage = data.stage
+    db.add(AuditLog(event_type=f"mlops.stage.{previous}.{data.stage}:{model.id}", user_id=str(user.id)))
     await db.commit()
     await db.refresh(model)
     return model

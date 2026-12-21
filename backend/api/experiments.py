@@ -1,6 +1,7 @@
 """MLOps experiment tracking API. Independent from legacy model run routes."""
 from datetime import datetime, timezone
 from math import isfinite
+import re
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -145,6 +146,30 @@ async def record_metric(run_id: str, data: MetricCreate, user=Depends(require_ro
     return {"id": metric.id, "run_id": rid, "name": metric.name, "value": metric.value, "step": metric.step}
 
 
+async def _staging_evidence(db, run, model):
+    """Single readiness policy shared by preview and the actual stage transition."""
+    rows = await db.execute(
+        select(MLExperimentMetric)
+        .where(MLExperimentMetric.run_id == run.id)
+        .order_by(MLExperimentMetric.recorded_at.asc(), MLExperimentMetric.id.asc())
+    )
+    latest = {}
+    for item in rows.scalars():
+        name = item.name.strip().lower()
+        if name in {"mae", "rmse", "r2"}:
+            latest[name] = item.value
+    metrics = {name: value for name, value in latest.items()
+               if isfinite(value) and (name == "r2" or value >= 0)}
+    checks = {
+        "development_model": model.stage == "development",
+        "completed_run": run.status == "completed",
+        "mae_present": "mae" in metrics,
+        "dataset_version_present": bool(run.dataset_version and run.dataset_version.strip()),
+        "git_commit_present": bool(run.git_commit_sha and re.fullmatch(r"[0-9a-fA-F]{40}", run.git_commit_sha)),
+    }
+    return metrics, checks
+
+
 @router.get("/runs/{run_id}/staging-readiness")
 async def staging_readiness(run_id: str, db: AsyncSession = Depends(get_db)):
     """Read-only staging readiness check; does not promote or deploy models."""
@@ -157,21 +182,7 @@ async def staging_readiness(run_id: str, db: AsyncSession = Depends(get_db)):
     model = await db.get(RegisteredModel, experiment.model_id)
     if model is None:
         raise HTTPException(status_code=404, detail="Registered model not found")
-    rows = await db.execute(
-        select(MLExperimentMetric)
-        .where(MLExperimentMetric.run_id == run.id)
-        .order_by(MLExperimentMetric.recorded_at.asc(), MLExperimentMetric.id.asc())
-    )
-    metrics = {}
-    for item in rows.scalars():
-        if item.name.lower() in {"mae", "rmse", "r2"} and isfinite(item.value):
-            metrics[item.name.lower()] = item.value
-    checks = {
-        "completed_run": run.status == "completed",
-        "mae_present": "mae" in metrics,
-        "dataset_version_present": bool(run.dataset_version),
-        "git_commit_present": bool(run.git_commit_sha),
-    }
+    metrics, checks = await _staging_evidence(db, run, model)
     return {
         "run_id": run.id,
         "model_id": model.id,
@@ -207,14 +218,8 @@ async def promote_run_to_staging(
         raise HTTPException(status_code=404, detail="Registered model not found")
     if model.stage != "development":
         raise HTTPException(status_code=409, detail="Only development models can be promoted to staging")
-    metrics = await db.execute(
-        select(MLExperimentMetric.value).where(
-            MLExperimentMetric.run_id == rid,
-            MLExperimentMetric.name == "mae",
-        )
-    )
-    has_mae = any(isfinite(value) for value in metrics.scalars())
-    if not (run.status == "completed" and has_mae and run.dataset_version and run.git_commit_sha):
+    _, checks = await _staging_evidence(db, run, model)
+    if not all(checks.values()):
         raise HTTPException(status_code=409, detail="Run failed staging readiness checks")
     model.stage = "staging"
     db.add(AuditLog(event_type=f"mlops.staging.promoted:{model.id}:{rid}", user_id=str(user.id)))
