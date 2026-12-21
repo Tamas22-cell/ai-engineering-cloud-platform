@@ -121,3 +121,7 @@ for all applicable outstanding critical checks.
 - PR #107 added eight frontend views to the existing twelve; main commit d82aa66 passed CI and reported successful Vercel deployment. Browser interaction with every new view remains unverified.
 
 These are dated project-owner terminal results and repository check outcomes, not independent production certification. See the Performance, AI Quality, Disaster Recovery and Production Readiness workspaces.
+
+## Staging registry safeguards (2026-12-21)
+
+The direct model-stage PATCH no longer permits a new staging or production transition. Staging requires the admin-only experiment promotion route, which uses the same server-side readiness policy as the preview, locks the model row, and writes an audit event. The latest MAE must be finite and nonnegative; a completed run, nonblank dataset version, and syntactically valid commit SHA are required. These are metadata checks, not independent metric attestation, a calibrated model-quality gate or an artifact deployment. Existing production labels are not changed automatically. New production registry promotion is intentionally disabled pending a trusted evaluation and release policy. Existing experiment-local active-version and rollback operations are unchanged; production promotion enforcement remains an outstanding operational gate.
