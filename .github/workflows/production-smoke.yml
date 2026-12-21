@@ -1,6 +1,11 @@
 name: Production smoke (read-only)
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * *'
+concurrency:
+  group: production-public-smoke
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -28,4 +33,5 @@ jobs:
         with:
           name: production-smoke-results
           path: production-smoke-results.json
+          retention-days: 14
           if-no-files-found: warn
