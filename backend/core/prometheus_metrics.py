@@ -1,4 +1,27 @@
-﻿from prometheus_client import Counter, Histogram
+﻿from prometheus_client import Counter, Gauge, Histogram
+from core.config import settings
+from core.database import engine
+
+# Read process-local pool counters at scrape time without checking out
+# a connection, issuing SQL, or exposing database connection details.
+DB_POOL_CHECKED_OUT = Gauge(
+    "ai_cloud_db_pool_checked_out", "PostgreSQL connections currently checked out"
+)
+DB_POOL_IDLE = Gauge(
+    "ai_cloud_db_pool_idle", "PostgreSQL connections currently idle in the pool"
+)
+DB_POOL_OVERFLOW = Gauge(
+    "ai_cloud_db_pool_overflow", "Current PostgreSQL pool overflow above base capacity"
+)
+DB_POOL_CAPACITY = Gauge(
+    "ai_cloud_db_pool_capacity", "Configured maximum PostgreSQL connections per process"
+)
+DB_POOL_CHECKED_OUT.set_function(lambda: engine.pool.checkedout())
+DB_POOL_IDLE.set_function(lambda: engine.pool.checkedin())
+# SQLAlchemy reports negative overflow while the base pool is still filling.
+DB_POOL_OVERFLOW.set_function(lambda: max(0, engine.pool.overflow()))
+DB_POOL_CAPACITY.set_function(lambda: engine.pool.size() + settings.database_max_overflow)
+
 
 HTTP_REQUESTS = Counter(
     "ai_cloud_http_requests_total",
