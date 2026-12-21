@@ -49,9 +49,7 @@ uses NF4 4-bit quantization and requires compatible bitsandbytes/CUDA.
 .\.venv-gpu\Scripts\python.exe -m gpu_worker.preflight --config gpu_worker/example_config.json --heldout data/heldout.jsonl
 ```
 
-Check `ready_for_gpu_training: true`, dataset counts, and GPU name.
-The preflight does not download weights or run training. If CUDA is false,
-stop: a GPU worker is needed. It rejects identical training/evaluation
+Check dataset counts, GPU name, `gpu_probe_status`, and the measured free/total/used VRAM in bytes on CUDA device 0. BF16 support and the visible device count are also reported. Use `--min-free-vram-gib 4` (example threshold, not a model-specific recommendation) to require at least 4 GiB free before reporting readiness. Missing or invalid hardware measurements fail closed; no memory gate is enforced unless requested. The snapshot is not continuous GPU utilization monitoring. A true `ready_for_gpu_training` indicates only the preflight checks passed; it does not guarantee model fit, dependency compatibility, or successful training. The trainer is not automatically started and does not enforce this optional preflight threshold. The preflight does not download weights or run training. If CUDA is false, stop: a GPU worker is needed. It rejects identical training/evaluation
 file paths but **does not detect duplicated examples across different files**.
 
 ## 4. Train and evaluate
