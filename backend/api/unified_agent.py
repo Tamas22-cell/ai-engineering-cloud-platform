@@ -1,6 +1,8 @@
+import asyncio
 import logging
 import time
 
+from agents.execution_contract import extract_agent_result, AgentResultError
 from agents.monitoring_auth import require_monitoring_key
 from agents.unified_agent import create_unified_agent
 from agents.monitoring import record_run, get_metrics
@@ -37,39 +39,43 @@ async def require_agent_access(
 async def invoke_agent(request: AgentRequest):
     start = time.perf_counter()
     tools_used = []
+    success = False
 
-    try:
+    async def execute():
         agent = await create_unified_agent()
-        result = await agent.ainvoke(
+        return await agent.ainvoke(
             {"messages": [HumanMessage(content=request.message)]},
-            config={"recursion_limit": 6}
+            config={"recursion_limit": 6},
         )
 
-        tools_used = [
-            m.name for m in result["messages"]
-            if m.type == "tool"
-        ]
+    try:
+        # Includes MCP discovery and every graph step, not just one provider call.
+        result = await asyncio.wait_for(execute(), timeout=150)
+        answer, tools_used = extract_agent_result(result)
+        success = True
+        return {"response": answer, "tools_used": tools_used}
 
-        return {
-            "response": str(result["messages"][-1].content),
-            "tools_used": tools_used
-        }
-
+    except TimeoutError:
+        logger.warning("agent_execution_timeout")
+        raise HTTPException(status_code=504, detail="Agent execution timed out") from None
+    except AgentResultError:
+        logger.warning("agent_result_invalid")
+        raise HTTPException(status_code=502, detail="Agent returned an incomplete or failed result") from None
     except Exception as exc:
         # Upstream exception messages and tracebacks may include user input or secrets.
         logger.error("agent_execution_failed error_type=%s", type(exc).__name__)
-        raise HTTPException(
-            status_code=500,
-            detail="Agent execution failed"
-        )
+        raise HTTPException(status_code=500, detail="Agent execution failed") from None
 
     finally:
-        duration_ms = (time.perf_counter() - start) * 1000
-        record_run(
-            duration_ms=duration_ms,
-            tools_used=tools_used,
-            success=not bool(__import__("sys").exc_info()[0])
-        )
+        try:
+            record_run(
+                duration_ms=(time.perf_counter() - start) * 1000,
+                tools_used=tools_used,
+                success=success,
+            )
+        except Exception as exc:
+            # Telemetry must not override a response or its original error.
+            logger.warning("agent_monitoring_failed error_type=%s", type(exc).__name__)
 
 
 @router.get("/metrics", dependencies=[Depends(require_monitoring_key)])
