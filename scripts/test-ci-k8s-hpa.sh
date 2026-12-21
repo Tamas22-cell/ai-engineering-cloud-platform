@@ -61,6 +61,7 @@ mkdir -p /tmp/www/health
 printf ok > /tmp/www/health/live
 printf ready > /tmp/www/health/ready
 (while [ ! -f /tmp/scale-up ]; do sleep 1; done; exec yes >/dev/null) &
+echo $! > /tmp/load-pid
 exec httpd -f -p 8000 -h /tmp/www
 """]
 with open(backend_path, "w") as f:
@@ -79,8 +80,8 @@ for attempt in $(seq 1 36); do
   if k get hpa ai-engineering-api -o json > "$work/hpa.json" && "$python" - "$work/hpa.json" <<'PY'
 import json, sys
 s = json.load(open(sys.argv[1]))["status"]
-active = any(c["type"] == "ScalingActive" and c["status"] == "True" for c in s.get("conditions", []))
-cpu = next((m["resource"]["current"].get("averageUtilization") for m in s.get("currentMetrics", []) if m.get("type") == "Resource" and m["resource"]["name"] == "cpu"), None)
+active = any(c["type"] == "ScalingActive" and c["status"] == "True" for c in (s.get("conditions") or []))
+cpu = next((m["resource"]["current"].get("averageUtilization") for m in (s.get("currentMetrics") or []) if m.get("type") == "Resource" and m["resource"]["name"] == "cpu"), None)
 sys.exit(0 if active and cpu is not None and cpu < 70 and s.get("currentReplicas") == 1 and s.get("desiredReplicas") == 1 else 1)
 PY
   then ready=true; break; fi
@@ -92,7 +93,8 @@ if [[ "$ready" != true ]]; then
 fi
 
 start="$(date +%s)"
-k exec deployment/ai-engineering-api -- touch /tmp/scale-up
+load_pod="$(k get pods -l app=ai-engineering-api -o jsonpath='{.items[0].metadata.name}')"
+k exec "$load_pod" -- touch /tmp/scale-up
 scaled=false
 for attempt in $(seq 1 48); do
   k get hpa ai-engineering-api -o json > "$work/hpa.json"
@@ -102,14 +104,14 @@ import json, sys, time
 h = json.load(open(sys.argv[1]))
 d = json.load(open(sys.argv[2]))
 s = h["status"]
-cpu = next((m["resource"]["current"].get("averageUtilization") for m in s.get("currentMetrics", []) if m.get("type") == "Resource" and m["resource"]["name"] == "cpu"), None)
+cpu = next((m["resource"]["current"].get("averageUtilization") for m in (s.get("currentMetrics") or []) if m.get("type") == "Resource" and m["resource"]["name"] == "cpu"), None)
 desired = s.get("desiredReplicas", 0)
 ready = d["status"].get("readyReplicas", 0)
-active = any(c["type"] == "ScalingActive" and c["status"] == "True" for c in s.get("conditions", []))
+active = any(c["type"] == "ScalingActive" and c["status"] == "True" for c in (s.get("conditions") or []))
 if not (active and cpu is not None and cpu > 70 and 2 <= desired <= h["spec"]["maxReplicas"] and 2 <= ready <= h["spec"]["maxReplicas"]):
     sys.exit(1)
 report = {
-    "status": "passed", "scope": "disposable_kind_synthetic_workload",
+    "status": "scale_up_passed", "scope": "disposable_kind_synthetic_workload",
     "idle_replicas": 1, "observed_cpu_utilization_percent": cpu,
     "desired_replicas": desired, "ready_replicas": ready,
     "configured_min_replicas": h["spec"]["minReplicas"],
@@ -129,4 +131,56 @@ if [[ "$scaled" != true ]]; then
   k describe hpa ai-engineering-api
   k get pods -o wide
   echo "Metrics-driven ready scale-up not observed" >&2; exit 1
+fi
+
+# Stop the synthetic CPU worker, not the HTTP service. Never set replicas manually.
+# New replicas have no trigger file and remain idle throughout the drill.
+k exec "$load_pod" -- sh -ec 'kill "$(cat /tmp/load-pid)"; rm -f /tmp/scale-up'
+recovery_start="$(date +%s)"
+recovered=false
+for attempt in $(seq 1 108); do
+  k get hpa ai-engineering-api -o json > "$work/hpa.json"
+  k get deployment ai-engineering-api -o json > "$work/deployment.json"
+  if "$python" - "$work/hpa.json" "$work/deployment.json" "$recovery_start" <<'PY'
+import json, sys, time
+from pathlib import Path
+
+h = json.load(open(sys.argv[1]))
+d = json.load(open(sys.argv[2]))
+s = h["status"]
+metrics = {m["resource"]["name"]: m["resource"]["current"].get("averageUtilization")
+           for m in (s.get("currentMetrics") or []) if m.get("type") == "Resource"}
+active = any(c["type"] == "ScalingActive" and c["status"] == "True" for c in (s.get("conditions") or []))
+minimum = h["spec"]["minReplicas"]
+if not (
+    active and all(metrics.get(k) is not None and metrics[k] < target
+                   for k, target in (("cpu", 70), ("memory", 80)))
+    and minimum == 1
+    and s.get("currentReplicas") == s.get("desiredReplicas") == minimum
+    and d["spec"]["replicas"] == minimum
+    and all(d["status"].get(k, 0) == minimum
+            for k in ("replicas", "readyReplicas", "availableReplicas"))
+):
+    sys.exit(1)
+path = Path("k8s-hpa-results.json")
+report = json.loads(path.read_text())
+report.update({
+    "status": "passed",
+    "scale_down_verified": True,
+    "final_replicas": minimum,
+    "final_cpu_utilization_percent": metrics["cpu"],
+    "final_memory_utilization_percent": metrics["memory"],
+    "configured_scale_down_stabilization_seconds": h["spec"]["behavior"]["scaleDown"]["stabilizationWindowSeconds"],
+    "load_removal_to_ready_minimum_seconds": int(time.time()) - int(sys.argv[3]),
+})
+path.write_text(json.dumps(report, indent=2))
+print(json.dumps(report, indent=2))
+PY
+  then recovered=true; break; fi
+  sleep 5
+done
+if [[ "$recovered" != true ]]; then
+  k describe hpa ai-engineering-api
+  k get pods -o wide
+  echo "Automatic scale-down to a ready minimum replica not observed" >&2; exit 1
 fi
