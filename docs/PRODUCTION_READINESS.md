@@ -133,3 +133,7 @@ The dashboard now resolves the observed main branch SHA and queries CI and Secre
 ## Repository test discovery audit (2026-12-21)
 
 CI now uses the configured pytest discovery paths, including the legacy backend-root test modules. The monitoring authorization and agent monitoring scripts were converted to assertion-based offline tests. The approval and orchestration suites are included. Manual live unified/parallel-agent smoke scripts require explicit `--confirm-live` and do not execute at import or pytest collection. They are not live-provider CI tests. No paid inference or blockchain requests are intentionally made by this change. The two older open PRs (#82, #84) are not automatically merged because their overlap with current code requires separate review.
+
+## Legacy pull request reconciliation (2026-12-21)
+
+PR #82 overlaps the implemented vector/hybrid/lexical-rerank/graph retrieval modes and is not safe to merge unchanged; neural cross-encoder reranking remains a separate optional enhancement, not enabled. PR #84's missing authenticated unified-agent mode and truthful monitoring display were ported to current components. The standalone monitoring route remains in place; it is not newly exposed in the navigation because its existing server proxy lacks user-level authorization and exposes process-wide metrics. No live agent, blockchain, or model calls were performed to validate this UI. The older branches remain unchanged pending separate disposition.
