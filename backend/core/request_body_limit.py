@@ -8,6 +8,18 @@ PDF_UPLOAD_LIMIT = 11 * 1024 * 1024  # 10 MiB file plus multipart overhead.
 READ_TIMEOUT = 30
 
 
+def request_path(scope):
+    path = scope.get("path", "")
+    root_path = scope.get("root_path", "")
+    if root_path and path.startswith(root_path + "/"):
+        path = path[len(root_path):]
+    return path
+
+
+def is_pdf_upload(scope):
+    return scope["method"] == "POST" and request_path(scope).rstrip("/") == "/rag/upload"
+
+
 class BodyLimitMiddleware:
     def __init__(self, app):
         self.app = app
@@ -16,12 +28,7 @@ class BodyLimitMiddleware:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
 
-        path = scope.get("path", "")
-        root_path = scope.get("root_path", "")
-        if root_path and path.startswith(root_path + "/"):
-            path = path[len(root_path):]
-        limit = (PDF_UPLOAD_LIMIT if scope["method"] == "POST"
-                 and path.rstrip("/") == "/rag/upload" else DEFAULT_LIMIT)
+        limit = PDF_UPLOAD_LIMIT if is_pdf_upload(scope) else DEFAULT_LIMIT
 
         async def reject(status, detail):
             await JSONResponse({"detail": detail}, status_code=status)(scope, receive, send)

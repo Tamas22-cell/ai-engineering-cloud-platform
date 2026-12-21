@@ -1,6 +1,6 @@
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 30
     environment: str = "local"
     log_level: str = "INFO"
+    max_concurrent_requests: int = Field(default=16, ge=1, le=128)
+    max_concurrent_uploads: int = Field(default=2, ge=1, le=16)
+    max_concurrent_probes: int = Field(default=4, ge=1, le=16)
     llm_provider: str = "ollama"
     ollama_base_url: str = "http://host.docker.internal:11434"
     ollama_model: str = "qwen3:8b"

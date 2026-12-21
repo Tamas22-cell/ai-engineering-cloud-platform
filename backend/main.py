@@ -84,6 +84,15 @@ async def safe_validation_error(request: Request, exc: RequestValidationError):
 from core.request_body_limit import BodyLimitMiddleware
 app.add_middleware(BodyLimitMiddleware)
 
+# Admission precedes body buffering and is held until the ASGI request ends.
+from core.request_admission import RequestAdmissionMiddleware
+app.add_middleware(
+    RequestAdmissionMiddleware,
+    max_requests=settings.max_concurrent_requests,
+    max_uploads=settings.max_concurrent_uploads,
+    max_probes=settings.max_concurrent_probes,
+)
+
 
 @app.middleware("http")
 async def request_observability(request: Request, call_next):
