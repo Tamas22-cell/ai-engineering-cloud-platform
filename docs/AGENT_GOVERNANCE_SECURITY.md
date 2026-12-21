@@ -8,3 +8,7 @@
 - The existing server-side owner-scoped, time-limited, single-use approval remains authoritative.
 
 The new regression tests exercise request models and mocked approval execution; they do not prove real database concurrency, independent multi-party approval, or live production authorization. The current approval process is not a two-person control. No actual agent or external model is invoked by these tests.
+
+## Privacy and error-log hardening
+
+Overlapping PII matches are merged using original-text offsets before masking, so one match cannot hide a longer sensitive span. The unified agent logs the exception class rather than raw provider errors or tracebacks. The regression fixtures are synthetic and do not send prompts to external services. These controls cover the existing detector patterns and this logging path only; they do not establish comprehensive secret detection, prompt-injection prevention or production data-loss prevention.

@@ -23,11 +23,36 @@ class PIIDetector:
 
         return findings
 
-    def anonymize(self, text: str) -> str:
-        for category, pattern in self.PATTERNS.items():
-            text = re.sub(pattern, f"[{category}_REDACTED]", text)
+    @staticmethod
+    def _redact_findings(text: str, findings: list) -> str:
+        # Merge overlapping matches on the original text, before replacing
+        # anything. Otherwise an early phone match can hide a longer card
+        # match and leave the trailing digits exposed.
+        priority = {
+            "API_KEY": 0, "EMAIL": 1, "CREDIT_CARD": 2,
+            "PHONE": 3, "IP_ADDRESS": 4,
+        }
+        ranges = []
+        for finding in sorted(findings, key=lambda item: (item["start"], -item["end"])):
+            start, end, category = finding["start"], finding["end"], finding["type"]
+            if ranges and start < ranges[-1][1]:
+                previous = ranges[-1]
+                previous[1] = max(previous[1], end)
+                if priority[category] < priority[previous[2]]:
+                    previous[2] = category
+            else:
+                ranges.append([start, end, category])
 
-        return text
+        parts = []
+        cursor = 0
+        for start, end, category in ranges:
+            parts.extend((text[cursor:start], f"[{category}_REDACTED]"))
+            cursor = end
+        parts.append(text[cursor:])
+        return "".join(parts)
+
+    def anonymize(self, text: str) -> str:
+        return self._redact_findings(text, self.detect(text))
 
     def scan(self, text: str) -> dict:
         findings = self.detect(text)
@@ -36,5 +61,5 @@ class PIIDetector:
             "safe": len(findings) == 0,
             "findings_count": len(findings),
             "findings": findings,
-            "anonymized_text": self.anonymize(text),
+            "anonymized_text": self._redact_findings(text, findings),
         }
