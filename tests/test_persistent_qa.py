@@ -60,6 +60,7 @@ async def test_persistent_qa_success():
     )
 
     assert result["sources"][0]["page"] == 3
+    assert result["retrieval_mode"] == "vector"
 
 
 @pytest.mark.asyncio
@@ -106,3 +107,35 @@ async def test_persistent_qa_rejects_invalid_embedding_response():
         await qa.ask(AsyncMock(), "user-A", "Python")
 
     answer_generator.generate_answer.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["hybrid", "rerank", "graph"])
+async def test_persistent_qa_uses_requested_advanced_mode(mode):
+    db = AsyncMock()
+    embeddings = AsyncMock()
+    embeddings.embed_texts.return_value = [[1.0, 0.0]]
+    generator = AsyncMock()
+    generator.generate_answer.return_value = {"answer": "Evidence [1].", "sources": []}
+    documents = [{"document_id": "doc-1", "source": "manual.pdf", "page": 1,
+                  "chunk": 1, "text": "Quantum evidence", "score": 0.5}]
+    qa = PersistentRAGQuestionAnswering(embeddings, generator)
+    with patch("rag.persistent_qa.retrieve_advanced", new_callable=AsyncMock,
+               return_value=documents) as advanced, patch(
+               "rag.persistent_qa.search_stored_documents", new_callable=AsyncMock) as vector:
+        result = await qa.ask(db, "user-A", "Quantum", 3, retrieval_mode=mode)
+    advanced.assert_awaited_once_with(db, "user-A", "Quantum", [1.0, 0.0], 3, mode)
+    vector.assert_not_awaited()
+    generator.generate_answer.assert_awaited_once_with("Quantum", documents)
+    assert result["retrieval_mode"] == mode
+
+
+@pytest.mark.asyncio
+async def test_persistent_qa_rejects_invalid_mode_before_embedding():
+    embeddings = AsyncMock()
+    generator = AsyncMock()
+    qa = PersistentRAGQuestionAnswering(embeddings, generator)
+    with pytest.raises(ValueError, match="Invalid retrieval mode"):
+        await qa.ask(AsyncMock(), "user-A", "Quantum", retrieval_mode="unknown")
+    embeddings.embed_texts.assert_not_awaited()
+    generator.generate_answer.assert_not_awaited()

@@ -109,3 +109,26 @@ def test_rag_ask_requires_authentication():
         )
 
     assert response.status_code == 401
+
+
+@pytest.mark.parametrize("mode", ["hybrid", "rerank", "graph"])
+def test_rag_ask_forwards_advanced_retrieval_mode(client, mode):
+    test_client, qa, db = client
+    qa.ask.return_value = {"answer": "Evidence [1].", "sources": [], "retrieval_mode": mode}
+    response = test_client.post(
+        "/rag/ask", json={"question": "Quantum", "top_k": 3, "retrieval_mode": mode}
+    )
+    assert response.status_code == 200
+    assert response.json()["retrieval_mode"] == mode
+    qa.ask.assert_awaited_once_with(
+        db=db, user_id="user-A", question="Quantum", top_k=3, retrieval_mode=mode
+    )
+
+
+def test_rag_ask_rejects_unknown_mode(client):
+    test_client, qa, _ = client
+    response = test_client.post(
+        "/rag/ask", json={"question": "Quantum", "retrieval_mode": "unknown"}
+    )
+    assert response.status_code == 422
+    qa.ask.assert_not_awaited()
