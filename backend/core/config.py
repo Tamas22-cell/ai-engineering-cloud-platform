@@ -47,6 +47,9 @@ class Settings(BaseSettings):
             (parts.scheme, parts.netloc, parts.path, urlencode(normalized_query), parts.fragment)
         )
 
+    database_pool_size: int = Field(default=5, ge=1, le=32)
+    database_max_overflow: int = Field(default=10, ge=0, le=32)
+    database_pool_timeout: int = Field(default=5, ge=1, le=30)
     redis_url: str = "redis://localhost:6379/0"
     secret_key: str = "dev-secret-change-me-in-production"
     algorithm: str = "HS256"

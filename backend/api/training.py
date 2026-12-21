@@ -5,6 +5,7 @@ import re
 import hashlib
 import json
 import math
+import structlog
 from time import perf_counter
 from uuid import UUID, uuid4
 
@@ -23,6 +24,7 @@ from core.artifact_integrity import artifact_checks, artifact_integrity, model_p
 from core.training_evidence import prepare_training_data
 
 router = APIRouter(prefix="/mlops/training", tags=["MLOps Training"])
+logger = structlog.get_logger()
 
 
 class TrainingRequest(BaseModel):
@@ -235,7 +237,7 @@ async def get_training_artifact(
         raise HTTPException(status_code=404, detail="Run not found")
     if run.status != "completed":
         raise HTTPException(status_code=409, detail="Training run is not completed")
-    params = run.hyperparameters or {}
+    params = run.hyperparameters if isinstance(run.hyperparameters, dict) else {}
     artifact = params.get("model_artifact")
     digest = params.get("artifact_sha256")
     if not isinstance(artifact, dict) or not isinstance(digest, str):
@@ -267,7 +269,7 @@ async def predict_from_training_run(
         raise HTTPException(status_code=404, detail="Run not found")
     if run.status != "completed":
         raise HTTPException(status_code=409, detail="Training run is not completed")
-    stored = run.hyperparameters or {}
+    stored = run.hyperparameters if isinstance(run.hyperparameters, dict) else {}
     artifact, digest = stored.get("model_artifact"), stored.get("artifact_sha256")
     if not isinstance(artifact, dict) or not isinstance(digest, str):
         raise HTTPException(status_code=404, detail="Model artifact not available")
@@ -282,6 +284,9 @@ async def predict_from_training_run(
             raise ValueError("Non-finite prediction")
     except (KeyError, TypeError, ValueError, OverflowError):
         raise HTTPException(status_code=422, detail="Invalid model artifact or input")
+    # Capture scalar evidence before any rollback expires ORM attributes.
+    resolved_run_id = run.id
+    drift_recorded = False
     # Keep only batch aggregates, never raw input values. A failed telemetry write
     # must not turn a valid prediction into a failed inference request.
     try:
@@ -296,16 +301,25 @@ async def predict_from_training_run(
                 (id, run_id, sample_count, input_mean, input_std, outlier_count, created_at)
             VALUES (:id, :run_id, :n, :mean, :std, :outliers, :created_at)
         """), {
-            "id": str(uuid4()), "run_id": run.id, "n": len(request.values),
+            "id": str(uuid4()), "run_id": resolved_run_id, "n": len(request.values),
             "mean": batch_mean, "std": batch_std, "outliers": outlier_count,
             "created_at": datetime.now(timezone.utc),
         })
         await db.commit()
-    except Exception:
-        await db.rollback()
+        drift_recorded = True
+    except Exception as exc:
+        logger.warning("inference_drift_write_failed", error_type=type(exc).__name__)
+        try:
+            await db.rollback()
+        except Exception as rollback_exc:
+            logger.warning("inference_drift_rollback_failed", error_type=type(rollback_exc).__name__)
+            # Do not keep using a session with an uncertain transaction state.
+            # Dependency teardown will close it; no ORM access below.
+            raise HTTPException(status_code=503, detail="Inference persistence unavailable") from None
 
-    return {"run_id": run.id, "artifact_sha256": digest,
-            "predictions": predictions, "count": len(predictions)}
+    return {"run_id": resolved_run_id, "artifact_sha256": digest,
+            "predictions": predictions, "count": len(predictions),
+            "drift_recorded": drift_recorded}
 
 
 @router.get("/runs/{run_id}/input-drift")
@@ -324,7 +338,7 @@ async def input_drift_summary(
         raise HTTPException(status_code=404, detail="Run not found")
     if run.status != "completed":
         raise HTTPException(status_code=409, detail="Training run is not completed")
-    stored = run.hyperparameters or {}
+    stored = run.hyperparameters if isinstance(run.hyperparameters, dict) else {}
     artifact = stored.get("model_artifact")
     try:
         if not artifact_integrity(artifact, stored.get("artifact_sha256")):
@@ -454,5 +468,6 @@ async def predict_active_model(
     run = await db.get(MLExperimentRun, pointer.run_id)
     if run is None or run.experiment_id != eid:
         raise HTTPException(status_code=409, detail="Active model version is inconsistent")
-    result = await predict_from_training_run(run.id, request, user=user, db=db)
-    return {"experiment_id": eid, "active_run_id": run.id, **result}
+    resolved_run_id = run.id
+    result = await predict_from_training_run(resolved_run_id, request, user=user, db=db)
+    return {"experiment_id": eid, "active_run_id": resolved_run_id, **result}

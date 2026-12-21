@@ -117,6 +117,28 @@ async def exercise():
             assert "high_outlier_rate" in drift["signals"]
             checks["persisted_input_drift_aggregates"] = True
 
+            # Force an actual PostgreSQL write failure for this synthetic run
+            # only. The API must survive rollback/expired ORM instances and
+            # explicitly report that drift data was not recorded.
+            from sqlalchemy import event
+            def reject_fixture_drift(conn,cursor,statement,parameters,context,executemany):
+                if "INSERT INTO mlops_input_drift_batches" in statement and ra in parameters:
+                    return "SELECT 1/0", ()
+                return statement, parameters
+            event.listen(engine.sync_engine,"before_cursor_execute",reject_fixture_drift,retval=True)
+            try:
+                for path in (f"{prefix}/runs/{ra}/predict",ep+"/predict-active"):
+                    degraded = await expect(client,"POST",path,200,json={"values":values})
+                    assert degraded["run_id"] == ra and degraded["drift_recorded"] is False
+                    assert all(math.isclose(p,2*v+1,abs_tol=1e-5) for p,v in zip(degraded["predictions"],values))
+                    if path.endswith("predict-active"):
+                        assert degraded["active_run_id"] == ra
+            finally:
+                event.remove(engine.sync_engine,"before_cursor_execute",reject_fixture_drift)
+            unchanged = await expect(client,"GET",f"{prefix}/runs/{ra}/input-drift",200)
+            assert unchanged["sample_count"] == 35 and unchanged["batch_count"] == 2
+            checks["inference_survives_real_drift_write_rollback"] = True
+
             ready = await expect(client,"GET",f"{experiments}/runs/{ra}/staging-readiness",200)
             assert ready["ready_for_staging_review"] and not ready["deployed"]
             await expect(client,"PATCH",registry+f"/{mid}/stage",409,admin,json={"stage":"staging"})
