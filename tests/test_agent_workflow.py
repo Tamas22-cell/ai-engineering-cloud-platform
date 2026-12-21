@@ -91,3 +91,33 @@ async def test_workflow_failure_is_recorded(monkeypatch):
         )
     assert error.value.status_code == 503
     assert agents.record_workflow_run.await_args.args[3] == "failed"
+
+
+@pytest.mark.asyncio
+async def test_no_shared_checkpoint_or_implicit_thread_history(monkeypatch):
+    llm = AsyncMock(side_effect=["first plan","first answer","second plan","second answer"])
+    monkeypatch.setattr(workflow,"generate_response",llm)
+    monkeypatch.setattr(workflow,"run_gpt_tool_agent",AsyncMock(return_value={"messages":[AIMessage(content="done")]}))
+    assert workflow.planner_executor_reviewer.checkpointer is None
+    await workflow.run_planner_executor_reviewer("private marker",thread_id="same-thread")
+    second = await workflow.run_planner_executor_reviewer("other owner",thread_id="same-thread")
+    assert "private marker" not in llm.await_args_list[2].args[0]
+    assert [h["content"] for h in second["history"] if h["role"]=="user"] == ["other owner"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind",["unfinished","tool_error","nonfinal"])
+async def test_executor_rejects_failed_or_incomplete_tool_execution(monkeypatch,kind):
+    from agents.execution_contract import AgentResultError
+    from langchain_core.messages import ToolMessage
+    messages = [AIMessage(content="earlier answer")]
+    if kind == "unfinished":
+        messages.append(AIMessage(content="waiting",tool_calls=[{"name":"fixture","args":{},"id":"1","type":"tool_call"}]))
+    elif kind == "tool_error":
+        messages.extend([ToolMessage(content="error",name="fixture",tool_call_id="1",status="error"),AIMessage(content="incorrect success")])
+    else:
+        messages.append(ToolMessage(content="result",name="fixture",tool_call_id="1"))
+    monkeypatch.setattr(workflow,"generate_response",AsyncMock(return_value="plan"))
+    monkeypatch.setattr(workflow,"run_gpt_tool_agent",AsyncMock(return_value={"messages":messages}))
+    with pytest.raises(AgentResultError):
+        await workflow.run_planner_executor_reviewer("fixture")

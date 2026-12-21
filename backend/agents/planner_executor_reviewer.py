@@ -1,10 +1,9 @@
 from typing import TypedDict, NotRequired
-from uuid import uuid4
 from time import perf_counter
 
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import ToolMessage
+from agents.execution_contract import extract_agent_result
 from langgraph.graph import StateGraph, START, END
-from langgraph.checkpoint.memory import InMemorySaver
 
 from agents.llm_client import generate_response
 from agents.gpt_tool_agent import run_gpt_tool_agent
@@ -67,18 +66,8 @@ async def executor(state: WorkflowState):
         f"Plan:\n{state['plan']}"
     )
 
+    execution, _ = extract_agent_result(result)
     messages = result["messages"]
-
-    final_messages = [
-        message.content
-        for message in messages
-        if isinstance(message, AIMessage) and message.content
-    ]
-
-    if not final_messages:
-        raise RuntimeError(
-            "Executor did not produce a final AI response"
-        )
 
     tool_results = [
         {
@@ -88,8 +77,6 @@ async def executor(state: WorkflowState):
         for message in messages
         if isinstance(message, ToolMessage)
     ]
-
-    execution = str(final_messages[-1])
 
     if tool_results:
         execution += (
@@ -165,11 +152,10 @@ graph.add_edge("planner", "executor")
 graph.add_edge("executor", "reviewer")
 graph.add_edge("reviewer", END)
 
-memory = InMemorySaver()
-
-planner_executor_reviewer = graph.compile(
-    checkpointer=memory
-)
+# Each invocation supplies its complete state. PostgreSQL, scoped by
+# authenticated user and thread, owns conversation history at the API boundary.
+# A global checkpoint keyed by a client-supplied UUID is not an isolation boundary.
+planner_executor_reviewer = graph.compile()
 
 
 async def run_planner_executor_reviewer(
@@ -177,12 +163,10 @@ async def run_planner_executor_reviewer(
     thread_id: str | None = None,
     history: list[dict[str, str]] | None = None,
 ):
-    """Run the workflow with conversation memory."""
+    """Run with explicit history; thread_id is retained for caller compatibility."""
 
     if not task.strip():
         raise ValueError("Task cannot be empty")
-
-    current_thread_id = thread_id or str(uuid4())
 
     return await planner_executor_reviewer.ainvoke(
         {
@@ -194,10 +178,5 @@ async def run_planner_executor_reviewer(
             "history": history or [],
             "step_timings_ms": {},
         },
-        config={
-            "recursion_limit": 10,
-            "configurable": {
-                "thread_id": current_thread_id,
-            },
-        },
+        config={"recursion_limit": 10},
     )
