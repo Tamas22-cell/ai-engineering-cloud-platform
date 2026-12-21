@@ -61,6 +61,7 @@ async def ask_document(
             user_id=str(user.id),
             question=data.question,
             top_k=data.top_k,
+            **({"retrieval_mode": data.retrieval_mode} if data.retrieval_mode != "vector" else {}),
         )
         await _record_usage(db, str(user.id), result.get("usage"))
         return result
