@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "time": {
     "to": "now",
     "from": "now-1h"
@@ -253,6 +253,66 @@
           "refId": "A",
           "expr": "100 * ai_cloud_db_pool_checked_out{job=\"ai-engineering-cloud\"} / ai_cloud_db_pool_capacity{job=\"ai-engineering-cloud\"}",
           "legendFormat": "{{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "PostgreSQL Query P95",
+      "type": "timeseries",
+      "description": "Successful cursor executions only; includes driver round-trip, excludes pool acquisition and ORM processing.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dg7o5jmqcm9z4c"
+      },
+      "gridPos": {
+        "y": 32,
+        "x": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1000 * histogram_quantile(0.95,sum by(instance,le)(rate(ai_cloud_db_query_duration_seconds_bucket{job=\"ai-engineering-cloud\",outcome=\"success\"}[5m])))",
+          "legendFormat": "{{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "PostgreSQL Query Outcomes",
+      "type": "timeseries",
+      "description": "Cursor execution rate by fixed outcome. Not a complete database error counter.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dg7o5jmqcm9z4c"
+      },
+      "gridPos": {
+        "y": 32,
+        "x": 12,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(instance,outcome)(rate(ai_cloud_db_query_duration_seconds_count{job=\"ai-engineering-cloud\"}[5m]))",
+          "legendFormat": "{{instance}} {{outcome}}"
         }
       ]
     }
