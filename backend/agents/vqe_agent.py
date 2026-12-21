@@ -41,19 +41,30 @@ def run_vqe():
             options={"maxiter": 500, "tol": 1e-8},
         )
 
-        if best is None or result.fun < best.fun:
-            best = result
+        params = np.asarray(result.x, dtype=float)
+        if params.shape != (4,) or not np.isfinite(params).all() or not np.isfinite(result.fun):
+            continue
+        measured_energy = energy(params)
+        if not np.isfinite(measured_energy):
+            continue
+        if best is None or measured_energy < best[0]:
+            best = (measured_energy, params, bool(result.success))
 
+    if best is None:
+        raise RuntimeError("No valid VQE optimization result")
+    estimate, params, converged = best
     exact = float(np.linalg.eigvalsh(H.to_matrix())[0])
 
     return {
         "status": "success",
         "algorithm": "VQE",
         "qubits": 2,
-        "ground_state_energy": round(float(best.fun), 6),
+        "ground_state_energy": round(float(estimate), 6),
         "exact_energy": round(exact, 6),
-        "absolute_error": round(abs(float(best.fun) - exact), 6),
-        "parameters": [round(float(x), 6) for x in best.x],
+        "absolute_error": round(abs(float(estimate) - exact), 6),
+        "parameters": [round(float(x), 6) for x in params],
+        "execution_mode": "statevector_simulation",
+        "optimizer_converged": converged,
     }
 
 
