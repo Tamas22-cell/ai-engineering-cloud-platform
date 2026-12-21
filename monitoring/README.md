@@ -45,3 +45,30 @@ The existing Docker Compose validation job checks monitoring Compose syntax, Pro
 
 ## Real local alert delivery drill (CI only)
 The disposable GitHub Actions test `scripts/test-ci-monitoring-delivery.py` starts the pinned Prometheus and Alertmanager images and a synthetic authenticated metrics endpoint/HTTP receiver on a unique internal Docker network. No ports are published, production volumes reused or external notifications sent. It keeps the actual BackendDown rule and 1-minute hold, shortens test scrape/evaluation/grouping intervals, verifies healthy scrape, simulated 503, firing notification and recovered/resolved notification, and records timing in a JSON artifact. Additional promtool fixtures cover CPU, RAM and P95 alerts. These do not calibrate production thresholds or prove delivery to an external channel. The existing default local receiver is unchanged. For real external delivery, an operator must choose an approved destination, configure secrets outside Git, confirm payload privacy and verify a single controlled firing/resolved test on the intended environment. Never send a real outage or modify production thresholds to trigger a test.
+
+## Optional external webhook (disabled by default)
+
+`docker-compose.monitoring.webhook.yml` is an explicit overlay; do not include it in normal startup. It replaces only the Alertmanager configuration mount and adds a read-only secret file containing an approved HTTPS URL. The generic receiver must accept Alertmanager JSON (a native Slack/Discord/Telegram endpoint is not automatically compatible). Critical and warning alerts for the application, including the aggregated HTTP and P95 rules without a job label, go to this receiver; other alerts stay local. Firing and resolved events are delivered, redirects disabled, certificate verification enabled. Labels and annotations may disclose infrastructure details: review the destination, data access, retention, payload and possible charges first.
+
+Create the URL file manually in an access-restricted local directory outside the repository and cloud-sync folders; make it readable by the Alertmanager container account without granting broad access. Never put the URL in Git, chat, shell history, CI secrets output or dashboard screenshots. Set only the path and run the offline preflight (PowerShell example; substitute your actual secure path):
+
+```powershell
+$env:ALERTMANAGER_WEBHOOK_URL_FILE = 'D:\\SecureMonitoring\\webhook-url.txt'
+python scripts/check-alert-webhook.py
+if ($LASTEXITCODE -ne 0) { throw 'Webhook preflight failed' }
+docker compose -p ai-cloud-monitoring -f docker-compose.monitoring.yml -f docker-compose.monitoring.webhook.yml config --quiet
+```
+
+Only after destination approval, confirm the existing monitoring project, network and persistent volumes, then explicitly recreate Alertmanager alone:
+
+```powershell
+docker compose -p ai-cloud-monitoring -f docker-compose.monitoring.yml -f docker-compose.monitoring.webhook.yml up -d --no-deps alertmanager
+```
+
+This can immediately deliver existing active alerts. Verify one synthetic firing/resolved event on a non-production test environment or approved receiver without deliberately interrupting production. Check receiver delivery logs; do not paste secret-bearing logs. To disable external delivery, recreate Alertmanager with only the base file:
+
+```powershell
+docker compose -p ai-cloud-monitoring -f docker-compose.monitoring.yml up -d --no-deps --force-recreate alertmanager
+```
+
+The offline script checks file location, size and basic HTTPS URL syntax; it does not authenticate the destination, verify filesystem ACLs or TLS/network access, and is not enforced by Compose if bypassed. The operator must run it before enabling or changing the secret file. The CI drill uses the real optional configuration with an isolated HTTP fixture and shorter grouping intervals; no external endpoint is contacted. External delivery, operational setup and production calibration are not marked complete.

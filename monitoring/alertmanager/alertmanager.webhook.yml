@@ -1,0 +1,32 @@
+# Optional receiver. The default local-only configuration stays unchanged.
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: local
+  group_by: ['alertname', 'job']
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 4h
+  routes:
+    - receiver: external-webhook
+      matchers:
+        - job="ai-engineering-cloud"
+        - severity=~"critical|warning"
+    # Aggregated HTTP rate/latency rules discard the job label.
+    - receiver: external-webhook
+      matchers:
+        - alertname=~"HighHTTPErrorRate|HighP95Latency"
+        - severity=~"critical|warning"
+
+receivers:
+  - name: local
+  - name: external-webhook
+    webhook_configs:
+      - url_file: /run/secrets/alertmanager_webhook_url
+        send_resolved: true
+        timeout: 10s
+        http_config:
+          follow_redirects: false
+          tls_config:
+            insecure_skip_verify: false

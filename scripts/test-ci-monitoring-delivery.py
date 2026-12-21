@@ -93,25 +93,16 @@ def main():
             config = config.replace(old,new)
         (folder/"prometheus.yml").write_text(config)
         # Keep the actual alert rules, including their hold periods, unchanged.
-        (folder/"alertmanager.yml").write_text("""
-global:
-  resolve_timeout: 5m
-route:
-  receiver: ci-webhook
-  group_by: ['alertname', 'job']
-  group_wait: 2s
-  group_interval: 2s
-  repeat_interval: 1h
-receivers:
-  - name: ci-webhook
-    webhook_configs:
-      - url: http://fixture:8080/alerts
-        send_resolved: true
-""".strip()+"\n")
+        # Exercise the actual opt-in routing and secret-file configuration.
+        # Only test grouping durations and the isolated HTTP destination differ.
+        alert_config = (ROOT/"monitoring/alertmanager/alertmanager.webhook.yml").read_text(encoding="utf-8")
+        alert_config = alert_config.replace("group_wait: 10s","group_wait: 2s").replace("group_interval: 1m","group_interval: 2s")
+        (folder/"alertmanager.yml").write_text(alert_config)
+        (folder/"webhook-url").write_text("http://fixture:8080/alerts")
         def notifications(status):
             for path in folder.glob("notification-*.json"):
                 body = json.loads(path.read_text())
-                if body.get("receiver") != "ci-webhook" or body.get("status") != status:
+                if body.get("receiver") != "external-webhook" or body.get("status") != status:
                     continue
                 for item in body.get("alerts",[]):
                     labels = item.get("labels",{})
@@ -130,7 +121,7 @@ receivers:
         try:
             docker("network","create","--internal",network)
             docker("run","-d","--name",fixture,"--network",network,"--network-alias","fixture","-v",f"{folder}:/fixture",images[0],"python","/fixture/fixture.py")
-            docker("run","-d","--name",alertmanager,"--network",network,"--network-alias","alertmanager","-v",f"{folder/'alertmanager.yml'}:/etc/alertmanager/alertmanager.yml:ro",images[1],"--config.file=/etc/alertmanager/alertmanager.yml","--cluster.listen-address=")
+            docker("run","-d","--name",alertmanager,"--network",network,"--network-alias","alertmanager","-v",f"{folder/'alertmanager.yml'}:/etc/alertmanager/alertmanager.yml:ro","-v",f"{folder/'webhook-url'}:/run/secrets/alertmanager_webhook_url:ro",images[1],"--config.file=/etc/alertmanager/alertmanager.yml","--cluster.listen-address=")
             docker("run","-d","--name",prometheus,"--network",network,"--network-alias","prometheus","-v",f"{folder/'prometheus.yml'}:/etc/prometheus/prometheus.yml:ro","-v",f"{ROOT/'monitoring/prometheus/alerts.yml'}:/etc/prometheus/alerts.yml:ro","-v",f"{folder/'token'}:/run/secrets/prometheus_token:ro",images[2],"--config.file=/etc/prometheus/prometheus.yml")
             wait_for(lambda: (folder/"healthy-observed").exists() and query_up()==1,45,"authenticated healthy metrics scrape")
             assert notifications("firing") is None
@@ -145,7 +136,7 @@ receivers:
             wait_for(lambda: query_up()==1,30,"healthy scrape after recovery")
             wait_for(lambda: notifications("resolved"),90,"BackendDown resolved webhook")
             resolved_seconds = round(time.monotonic()-started,3)
-            report = {"status":"passed","scope":"isolated_ci_network","authenticated_scrape":True,"actual_backend_down_rule":True,"firing_webhook_received":True,"resolved_webhook_received":True,"outage_to_firing_seconds":firing_seconds,"recovery_to_resolved_seconds":resolved_seconds,"external_delivery_verified":False,"production_thresholds_calibrated":False}
+            report = {"status":"passed","scope":"isolated_ci_network","authenticated_scrape":True,"actual_backend_down_rule":True,"opt_in_webhook_config":True,"firing_webhook_received":True,"resolved_webhook_received":True,"outage_to_firing_seconds":firing_seconds,"recovery_to_resolved_seconds":resolved_seconds,"external_delivery_verified":False,"production_thresholds_calibrated":False}
             Path("monitoring-delivery-results.json").write_text(json.dumps(report,indent=2))
             print(json.dumps(report,indent=2))
         except BaseException:
