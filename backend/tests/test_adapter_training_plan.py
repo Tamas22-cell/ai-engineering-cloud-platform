@@ -31,4 +31,4 @@ def test_qlora_plan():
 ])
 def test_invalid_config(changes):
     with pytest.raises(ValueError):
-        AdapterTrainingPlan(model_id="example/model", dataset_id="dataset-v1", **changes).validate()
+        AdapterTrainingPlan(**({"model_id": "example/model", "dataset_id": "dataset-v1"} | changes)).validate()
