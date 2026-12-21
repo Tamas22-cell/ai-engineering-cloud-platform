@@ -54,8 +54,9 @@ async def invoke_agent(request: AgentRequest):
             "tools_used": tools_used
         }
 
-    except Exception:
-        logger.exception("agent_execution_failed")
+    except Exception as exc:
+        # Upstream exception messages and tracebacks may include user input or secrets.
+        logger.error("agent_execution_failed error_type=%s", type(exc).__name__)
         raise HTTPException(
             status_code=500,
             detail="Agent execution failed"
