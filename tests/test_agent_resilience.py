@@ -41,7 +41,8 @@ async def test_tool_agent_timeout(monkeypatch):
 @pytest.mark.asyncio
 async def test_tool_agent_success(monkeypatch):
     async def success(_message):
-        return {"messages": [SimpleNamespace(content="result")]}
+        from langchain_core.messages import AIMessage
+        return {"messages": [AIMessage(content="result")]}
     monkeypatch.setattr(agent_api, "run_gpt_tool_agent", success)
     response = await agent_api.tool_chat(agent_api.ChatRequest(message="test"), user=object())
     assert response.response == "result"
