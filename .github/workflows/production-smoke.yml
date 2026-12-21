@@ -1,0 +1,31 @@
+name: Production smoke (read-only)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-contracts:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Validate smoke test contracts offline
+        run: node --test frontend/tests/productionSmoke.test.mjs
+      - name: Check public production endpoints
+        shell: bash
+        run: |
+          set -o pipefail
+          node load-tests/production-smoke.mjs | tee production-smoke-results.json
+      - name: Upload sanitized smoke report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: production-smoke-results
+          path: production-smoke-results.json
+          if-no-files-found: warn
