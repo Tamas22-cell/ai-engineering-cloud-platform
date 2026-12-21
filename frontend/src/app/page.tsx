@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import RagView from './RagView';
 import RagTimingChart from './RagTimingChart';
 import AgentsView from './AgentsView';
+import MonitoringPage from './monitoring/page';
 import MlopsView from './MlopsView';
 import QuantumView from './QuantumView';
 import LiveApiObservability from './LiveApiObservability';
@@ -35,6 +36,7 @@ const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000').rep
 const navItems = [
   { id: 'overview', label: 'Overview', icon: '◉' },
   { id: 'agents', label: 'Agents', icon: '⚡' },
+  { id: 'monitoring', label: 'Agent Monitoring', icon: '📈' },
   { id: 'rag', label: 'RAG', icon: '📚' },
   { id: 'mlops', label: 'MLOps', icon: '🧪' },
   { id: 'quantum', label: 'Quantum AI', icon: '⚛️' },
@@ -186,6 +188,7 @@ export default function HomePage() {
           {active === 'quantum' && <QuantumView auth={auth} setAuth={setAuth} />}
           {active === 'overview' && <OverviewView onNavigate={navigate} auth={auth} />}
           {active === 'agents' && authRestored && <AgentsView auth={auth} setAuth={setAuth} />}
+          {active === 'monitoring' && <MonitoringPage />}
           {active === 'rag' && authRestored && (
             <RagView onTelemetry={setRagTelemetry} auth={auth} setAuth={setAuth} />
           )}

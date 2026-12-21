@@ -36,6 +36,7 @@ export default function MonitoringPage() {
       setMetrics(await response.json());
       setError("");
     } catch (err) {
+      setMetrics(null);
       setError(err instanceof Error ? err.message : "Connection failed");
     } finally {
       setLoading(false);
@@ -49,15 +50,15 @@ export default function MonitoringPage() {
   }, []);
 
   const cards = [
-    ["Total runs", metrics?.total_runs ?? 0],
-    ["Successful", metrics?.successful_runs ?? 0],
-    ["Failed", metrics?.failed_runs ?? 0],
-    ["Success rate", `${metrics?.success_rate ?? 0}%`],
-    ["Average latency", `${metrics?.average_duration_ms ?? 0} ms`],
+    ["Total runs", metrics?.total_runs ?? "—"],
+    ["Successful", metrics?.successful_runs ?? "—"],
+    ["Failed", metrics?.failed_runs ?? "—"],
+    ["Success rate", metrics ? `${metrics.success_rate}%` : "—"],
+    ["Average latency", metrics ? `${metrics.average_duration_ms} ms` : "—"],
   ];
 
   return (
-    <main className="min-h-screen bg-slate-950 p-6 text-white">
+    <section className="text-white">
       <div className="mx-auto max-w-6xl space-y-8">
         <header className="space-y-2">
           <h1 className="text-3xl font-bold">AI Agent Monitoring</h1>
@@ -119,6 +120,6 @@ export default function MonitoringPage() {
           </div>
         </section>
       </div>
-    </main>
+    </section>
   );
 }
