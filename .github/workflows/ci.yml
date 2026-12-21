@@ -200,6 +200,15 @@ jobs:
           CI_POSTGRES_ID: ${{ job.services.postgres.id }}
           CI_REDIS_ID: ${{ job.services.redis.id }}
         run: python scripts/test-ci-pgvector.py
+      - name: Exercise real MLOps training and model lifecycle
+        timeout-minutes: 5
+        env:
+          PYTHONPATH: backend
+          REDIS_URL: redis://localhost:6379/0
+          CI_DEPENDENCY_DRILL: disposable-services-only
+          CI_POSTGRES_ID: ${{ job.services.postgres.id }}
+          CI_REDIS_ID: ${{ job.services.redis.id }}
+        run: python scripts/test-ci-mlops.py
       - name: Upload backend test report
         if: always()
         uses: actions/upload-artifact@v5
@@ -210,6 +219,7 @@ jobs:
             dependency-recovery-results.json
             api-security-integration-results.json
             pgvector-integration-results.json
+            mlops-integration-results.json
           if-no-files-found: warn
 
 
