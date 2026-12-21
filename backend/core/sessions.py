@@ -1,21 +1,14 @@
 from datetime import datetime, timezone
 
 import redis.asyncio as redis
-import jwt
+from jwt.exceptions import InvalidTokenError
+from core.security import decode_auth_token
 
 from core.config import settings
 
 
 async def save_refresh_token(token: str) -> None:
-    payload = jwt.decode(
-        token,
-        settings.secret_key,
-        algorithms=[settings.algorithm],
-        options={"require": ["exp", "sub", "type", "jti"]},
-    )
-
-    if payload.get("type") != "refresh" or not payload.get("jti"):
-        raise ValueError("Invalid refresh token")
+    payload = decode_auth_token(token, "refresh")
 
     ttl = int(payload["exp"] - datetime.now(timezone.utc).timestamp())
 
@@ -52,23 +45,9 @@ async def revoke_refresh_token(jti: str) -> None:
 
 
 async def is_refresh_token_active(token: str) -> bool:
-    from jwt.exceptions import InvalidTokenError
-
     try:
-        payload = jwt.decode(
-            token,
-            settings.secret_key,
-            algorithms=[settings.algorithm],
-            options={"require": ["exp", "sub", "type", "jti"]},
-        )
+        payload = decode_auth_token(token, "refresh")
     except InvalidTokenError:
-        return False
-
-    if (
-        payload.get("type") != "refresh"
-        or not payload.get("jti")
-        or not payload.get("sub")
-    ):
         return False
 
     client = redis.from_url(
@@ -87,23 +66,9 @@ async def is_refresh_token_active(token: str) -> bool:
 
 
 async def consume_refresh_token(token: str) -> bool:
-    from jwt.exceptions import InvalidTokenError
-
     try:
-        payload = jwt.decode(
-            token,
-            settings.secret_key,
-            algorithms=[settings.algorithm],
-            options={"require": ["exp", "sub", "type", "jti"]},
-        )
+        payload = decode_auth_token(token, "refresh")
     except InvalidTokenError:
-        return False
-
-    if (
-        payload.get("type") != "refresh"
-        or not payload.get("jti")
-        or not payload.get("sub")
-    ):
         return False
 
     client = redis.from_url(

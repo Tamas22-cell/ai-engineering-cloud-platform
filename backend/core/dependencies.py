@@ -1,11 +1,10 @@
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-import jwt
 from jwt.exceptions import InvalidTokenError as JWTError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.config import settings
+from core.security import decode_auth_token
 from core.database import get_db
 from models.user import User
 
@@ -24,18 +23,8 @@ async def get_current_user(
         )
 
     try:
-        payload = jwt.decode(
-            credentials.credentials,
-            settings.secret_key,
-            algorithms=[settings.algorithm],
-            options={"require": ["exp", "sub", "type"]},
-        )
-        if payload.get("type") != "access":
-            raise JWTError("Invalid token type")
-
-        user_id = payload.get("sub")
-        if not isinstance(user_id, str) or not user_id:
-            raise JWTError("Missing user ID")
+        payload = decode_auth_token(credentials.credentials, "access")
+        user_id = payload["sub"]
 
     except JWTError:
         raise HTTPException(

@@ -1,4 +1,5 @@
 from pydantic import BaseModel, Field, field_validator
+from core.security import MAX_TOKEN_LENGTH
 
 class UserRegister(BaseModel):
     email: str = Field(min_length=5, max_length=320)
@@ -24,8 +25,8 @@ class UserResponse(BaseModel):
 
 
 class UserLogin(BaseModel):
-    email: str
-    password: str
+    email: str = Field(min_length=1, max_length=320)
+    password: str = Field(min_length=1, max_length=1024)
 
 
 class TokenResponse(BaseModel):
@@ -35,4 +36,4 @@ class TokenResponse(BaseModel):
 
 
 class RefreshTokenRequest(BaseModel):
-    refresh_token: str
+    refresh_token: str = Field(min_length=1, max_length=MAX_TOKEN_LENGTH)
