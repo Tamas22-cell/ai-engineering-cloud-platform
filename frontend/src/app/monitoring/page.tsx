@@ -1,6 +1,7 @@
 ﻿"use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
+import { monitoringCards } from "../monitoringCards.mjs";
 
 type Run = {
   timestamp: number;
@@ -23,38 +24,50 @@ export default function MonitoringPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
+  const pending = useRef<AbortController | null>(null);
+
   async function refresh() {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setLoading(true);
+    setError("");
+    setMetrics(null);
+    const timeout = setTimeout(() => controller.abort(), 15000);
     try {
       const response = await fetch("/api/agent-metrics", {
         cache: "no-store",
+        signal: controller.signal,
       });
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      setMetrics(await response.json());
-      setError("");
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json() as Metrics;
+      if (pending.current === controller) setMetrics(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Connection failed");
+      if (pending.current === controller) {
+        setMetrics(null);
+        setError(err instanceof Error ? err.message : "Connection failed");
+      }
     } finally {
-      setLoading(false);
+      clearTimeout(timeout);
+      if (pending.current === controller) {
+        pending.current = null;
+        setLoading(false);
+      }
     }
   }
 
   useEffect(() => {
     void refresh();
     const timer = setInterval(() => void refresh(), 30000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      const controller = pending.current;
+      pending.current = null;
+      controller?.abort();
+    };
   }, []);
 
-  const cards = [
-    ["Total runs", metrics?.total_runs ?? 0],
-    ["Successful", metrics?.successful_runs ?? 0],
-    ["Failed", metrics?.failed_runs ?? 0],
-    ["Success rate", `${metrics?.success_rate ?? 0}%`],
-    ["Average latency", `${metrics?.average_duration_ms ?? 0} ms`],
-  ];
+  const cards = monitoringCards(metrics);
 
   return (
     <main className="min-h-screen bg-slate-950 p-6 text-white">
@@ -62,10 +75,11 @@ export default function MonitoringPage() {
         <header className="space-y-2">
           <h1 className="text-3xl font-bold">AI Agent Monitoring</h1>
           <p className="text-slate-400">
-            LangGraph / Qwen3 / Quantum / Blockchain MCP
+            Unified agent process-local metrics · last 1,000 recorded runs
           </p>
           <button
             onClick={() => void refresh()}
+            disabled={loading}
             className="rounded-lg bg-cyan-600 px-4 py-2"
           >
             Refresh metrics

@@ -2,12 +2,13 @@
 
 import { useEffect, useState, type FormEvent, type Dispatch, type SetStateAction } from 'react';
 import WorkflowStageChart from './WorkflowStageChart';
+import { agentEndpoint, agentPayload, agentReply } from './agentRequest.mjs';
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
-type ChatResponse = { response: string; thread_id?: string; plan?: string; execution?: string; review?: string; duration_ms?: number; step_timings_ms?: Record<string, number> };
+type ChatResponse = { response: string; tools_used?: string[]; thread_id?: string; plan?: string; execution?: string; review?: string; duration_ms?: number; step_timings_ms?: Record<string, number> };
 type WorkflowRun = { id: string; thread_id: string; task: string; status: string; duration_ms: number; created_at: string; step_timings: Record<string, number> };
 type AuthResponse = { access_token: string; refresh_token: string };
-type AgentMode = 'demo' | 'llm' | 'tools' | 'workflow';
+type AgentMode = 'demo' | 'llm' | 'tools' | 'unified' | 'workflow';
 
 export default function AgentsView({ auth, setAuth }: { auth: AuthResponse | null; setAuth: Dispatch<SetStateAction<AuthResponse | null>> }) {
   const [mode, setMode] = useState<AgentMode>('demo');
@@ -129,7 +130,7 @@ export default function AgentsView({ auth, setAuth }: { auth: AuthResponse | nul
         'Content-Type': 'application/json',
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       },
-      body: JSON.stringify(path === '/agents/workflow' ? { task: message.trim(), ...(threadId ? { thread_id: threadId } : {}) } : { message: message.trim() }),
+      body: JSON.stringify(agentPayload(path, message, threadId)),
       signal,
     });
   }
@@ -142,10 +143,10 @@ export default function AgentsView({ auth, setAuth }: { auth: AuthResponse | nul
     setReply('');
     setWorkflow(null);
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort('Request timed out.'), mode === 'workflow' ? 150000 : 90000);
+    const timer = setTimeout(() => controller.abort('Request timed out.'), mode === 'workflow' ? 150000 : mode === 'unified' ? 180000 : 90000);
     try {
       if (!auth) throw new Error('Please sign in with your email first.');
-      const path = mode === 'demo' ? '/agents/chat' : mode === 'llm' ? '/agents/llm-chat' : mode === 'tools' ? '/agents/tool-chat' : '/agents/workflow';
+      const path = agentEndpoint(mode);
       let response = await agentRequest(path, auth!.access_token, controller.signal);
       if (response.status === 401 && auth) {
         const refreshed = await fetch(`${API_URL}/auth/refresh`, {
@@ -174,7 +175,7 @@ export default function AgentsView({ auth, setAuth }: { auth: AuthResponse | nul
       if (mode === 'workflow' && result.plan && result.execution && result.review) {
         setWorkflow(result);
       } else {
-        setReply((result.thread_id ? `Workflow ID: ${result.thread_id}\n\n` : '') + (result.response || 'Empty response.'));
+        setReply(agentReply(result));
       }
     } catch (reason) {
       setError(controller.signal.aborted ? 'Backend did not respond in time. Render startup or a long AI workflow may be responsible.' : reason instanceof Error ? reason.message : 'API request failed.');
@@ -209,13 +210,15 @@ export default function AgentsView({ auth, setAuth }: { auth: AuthResponse | nul
       </div>
       <form onSubmit={submit} className="space-y-4 rounded-xl border border-white/10 bg-white/5 p-5">
         <label className="block text-sm">Agent mode
-          <select value={mode} onChange={e => { setMode(e.target.value as AgentMode); setReply(''); setError(''); }} className="mt-2 w-full rounded-lg border border-white/15 bg-[#11151C] p-3 text-white">
+          <select value={mode} disabled={busy} onChange={e => { setMode(e.target.value as AgentMode); setReply(''); setWorkflow(null); setError(''); }} className="mt-2 w-full rounded-lg border border-white/15 bg-[#11151C] p-3 text-white">
             <option value="demo">Demo agent</option>
             <option value="llm">LLM agent</option>
             <option value="tools">Tool-calling agent</option>
+            <option value="unified">Unified Agent · Quantum / MCP</option>
             <option value="workflow">Planner–Executor–Reviewer workflow</option>
           </select>
         </label>
+        {mode === 'unified' && <div className="space-y-2"><p className="text-xs text-slate-400">Authenticated unified agent. Configured model and tools may call external services only when you submit a request.</p><div className="flex flex-wrap gap-2">{['Run QAOA Max-Cut', 'Run VQE ground state', 'Run quantum Bell circuit'].map(prompt => <button key={prompt} type="button" disabled={busy} onClick={() => setMessage(prompt)} className="rounded border border-cyan-400/40 px-3 py-2 text-sm text-cyan-300">{prompt}</button>)}</div></div>}
         <label className="block text-sm">Message
           <textarea value={message} onChange={e => setMessage(e.target.value)} maxLength={4000} rows={4} placeholder="Write a message to the agent..." className="mt-2 w-full rounded-lg border border-white/15 bg-[#11151C] p-3 text-white" />
         </label>
