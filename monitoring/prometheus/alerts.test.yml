@@ -1,0 +1,60 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 1m
+tests:
+  - name: backend outage is reported only after the configured hold period
+    interval: 1m
+    input_series:
+      - series: 'up{job="ai-engineering-cloud",instance="backend:8000"}'
+        values: '0+0x5'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: BackendDown
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: BackendDown
+        exp_alerts:
+          - exp_labels:
+              job: ai-engineering-cloud
+              instance: backend:8000
+              severity: critical
+  - name: healthy backend does not alert
+    interval: 1m
+    input_series:
+      - series: 'up{job="ai-engineering-cloud",instance="backend:8000"}'
+        values: '1+0x10'
+      - series: 'ai_cloud_http_requests_total{job="ai-engineering-cloud",status="200"}'
+        values: '0+100x10'
+      - series: 'ai_cloud_http_requests_total{job="ai-engineering-cloud",status="500"}'
+        values: '0+1x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: BackendDown
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: HighHTTPErrorRate
+        exp_alerts: []
+  - name: sustained HTTP 5xx error rate raises a critical alert
+    interval: 1m
+    input_series:
+      - series: 'ai_cloud_http_requests_total{job="ai-engineering-cloud",status="200"}'
+        values: '0+90x10'
+      - series: 'ai_cloud_http_requests_total{job="ai-engineering-cloud",status="500"}'
+        values: '0+10x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HighHTTPErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+  - name: no traffic is not a high error rate
+    interval: 1m
+    input_series:
+      - series: 'ai_cloud_http_requests_total{job="ai-engineering-cloud",status="200"}'
+        values: '0+0x10'
+      - series: 'ai_cloud_http_requests_total{job="ai-engineering-cloud",status="500"}'
+        values: '0+0x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HighHTTPErrorRate
+        exp_alerts: []
