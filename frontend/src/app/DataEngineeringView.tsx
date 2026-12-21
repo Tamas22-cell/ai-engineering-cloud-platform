@@ -3,28 +3,7 @@
 import { useState } from 'react';
 import DataQualityChartPanel from './DataQualityChartPanel';
 
-type Profile = { name: string; rows: number; columns: { name: string; missing: number; unique: number; examples: string[] }[]; duplicateRows: number; error?: string };
-
-function parseCsv(input: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [], cell = '', quoted = false;
-  for (let i = 0; i < input.length; i++) {
-    const char = input[i];
-    if (char === '"') {
-      if (quoted && input[i + 1] === '"') { cell += '"'; i++; }
-      else quoted = !quoted;
-    } else if (char === ',' && !quoted) { row.push(cell); cell = ''; }
-    else if ((char === '\n' || char === '\r') && !quoted) {
-      if (char === '\r' && input[i + 1] === '\n') i++;
-      row.push(cell); if (row.some(value => value !== '')) rows.push(row);
-      row = []; cell = '';
-    } else cell += char;
-  }
-  if (quoted) throw new Error('Unclosed CSV quotation mark');
-  row.push(cell);
-  if (row.some(value => value !== '')) rows.push(row);
-  return rows;
-}
+import {profileCsv, type CsvProfile as Profile} from './csvProfile.mjs';
 
 export default function DataEngineeringView() {
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -58,21 +37,11 @@ export default function DataEngineeringView() {
   async function handleFile(file?: File) {
     if (!file) return;
     setBusy(true);
+    setProfile(null);
     try {
       if (file.size > 5_000_000) throw new Error('Maximum file size: 5 MB');
-      const raw = await file.text();
-      const records = parseCsv(raw.replace(/^\uFEFF/, ''));
-      if (records.length < 2) throw new Error('CSV must contain a header and at least one data row');
-      const headers = records[0];
-      if (headers.some(h => !h.trim()) || new Set(headers).size !== headers.length) throw new Error('Column names must be unique and non-empty');
-      const data = records.slice(1);
-      if (data.some(row => row.length !== headers.length)) throw new Error('Inconsistent number of columns');
-      const columns = headers.map((name, index) => {
-        const values = data.map(row => row[index].trim());
-        return { name, missing: values.filter(v => !v).length, unique: new Set(values.filter(Boolean)).size, examples: [...new Set(values.filter(Boolean))].slice(0, 3) };
-      });
-      const duplicateRows = data.length - new Set(data.map(row => JSON.stringify(row))).size;
-      setProfile({ name: file.name, rows: data.length, columns, duplicateRows });
+      const raw = new TextDecoder('utf-8', {fatal:true}).decode(await file.arrayBuffer());
+      setProfile(profileCsv(raw, file.name));
     } catch (error) {
       setProfile({ name: file.name, rows: 0, columns: [], duplicateRows: 0, error: error instanceof Error ? error.message : 'CSV parsing failed' });
     } finally { setBusy(false); }
@@ -84,7 +53,7 @@ export default function DataEngineeringView() {
       <p className="mt-2 text-sm text-slate-400">Local browser analysis: schema, missing values, unique values and duplicate rows. Data is not uploaded to the backend.</p>
     </div>
     <label className="block rounded-xl border border-dashed border-white/20 p-5 text-sm">
-      Select a CSV file (UTF-8, comma-separated, max 5 MB)
+      Select a CSV file (UTF-8, comma-separated, max 5 MB, 50,000 rows, 200 columns)
       <input aria-label="Select CSV file" type="file" accept=".csv,text/csv" className="mt-3 block w-full text-sm" disabled={busy} onChange={event => void handleFile(event.target.files?.[0])} />
     </label>
     {busy && <p role="status">Analyzing CSV...</p>}

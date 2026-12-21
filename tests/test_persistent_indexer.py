@@ -99,3 +99,33 @@ async def test_index_rejects_empty_pdf():
             await index_stored_pdf(db, "user-A", "doc-1", service)
 
     service.embed_texts.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_index_batches_and_does_not_replace_on_partial_failure(monkeypatch):
+    from rag import persistent_indexer as module
+    document = SimpleNamespace(filename="fixture.pdf",file_data=b"fixture")
+    monkeypatch.setattr(module, "get_user_document", AsyncMock(return_value=document))
+    monkeypatch.setattr(module, "PdfReader", lambda _: SimpleNamespace(pages=[SimpleNamespace(extract_text=lambda:"text")]))
+    monkeypatch.setattr(module, "split_document_pages", lambda _: [
+        {"page":1,"chunk":i+1,"text":f"chunk {i}"} for i in range(33)
+    ])
+    save = AsyncMock()
+    monkeypatch.setattr(module, "save_document_chunks", save)
+    service = AsyncMock()
+    service.embed_texts.side_effect = [[[1.0]]*32, []]
+    with pytest.raises(ValueError, match="batch size"):
+        await module.index_stored_pdf(AsyncMock(),"owner","doc",service)
+    assert [len(call.args[0]) for call in service.embed_texts.await_args_list] == [32,1]
+    save.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_page_limit_prevents_embedding(monkeypatch):
+    from rag import persistent_indexer as module
+    monkeypatch.setattr(module,"get_user_document",AsyncMock(return_value=SimpleNamespace(file_data=b"fixture")))
+    monkeypatch.setattr(module,"PdfReader",lambda _:SimpleNamespace(pages=[None]*501))
+    service = AsyncMock()
+    with pytest.raises(ValueError,match="page limit"):
+        await module.index_stored_pdf(AsyncMock(),"owner","doc",service)
+    service.embed_texts.assert_not_awaited()

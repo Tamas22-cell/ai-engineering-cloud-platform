@@ -5,6 +5,13 @@ from core.database import get_db
 from core.dependencies import get_current_user
 from rag.persistent_indexer import index_stored_pdf
 
+SAFE_INDEX_ERRORS = {
+    "PDF contains no extractable text",
+    "PDF exceeds indexing page limit",
+    "PDF exceeds extracted text limit",
+    "PDF exceeds indexing chunk limit",
+}
+
 router = APIRouter(prefix="/rag", tags=["RAG"])
 
 
@@ -28,7 +35,7 @@ async def index_document(
             ) from exc
         raise HTTPException(
             status_code=422,
-            detail=str(exc),
+            detail=str(exc) if str(exc) in SAFE_INDEX_ERRORS else "Invalid PDF or embedding data",
         ) from exc
     except Exception as exc:
         raise HTTPException(
