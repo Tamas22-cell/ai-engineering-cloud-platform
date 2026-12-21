@@ -52,6 +52,8 @@ jobs:
           docker run --rm --entrypoint /bin/promtool -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" -w /etc/prometheus prom/prometheus:v3.5.0 test rules alerts.test.yml
       - name: Validate Alertmanager configuration
         run: docker run --rm --entrypoint /bin/amtool -v "$PWD/monitoring/alertmanager:/etc/alertmanager:ro" prom/alertmanager:v0.28.1 check-config /etc/alertmanager/alertmanager.yml
+      - name: Test alert threshold calibration evidence
+        run: python3 scripts/test-monitoring-calibration.py
       - name: Validate opt-in external webhook configuration without delivery
         env:
           PROMETHEUS_TOKEN_FILE: /tmp/ci-monitoring-token
