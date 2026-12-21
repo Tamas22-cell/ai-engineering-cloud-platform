@@ -7,7 +7,7 @@ metadata:
   labels:
     app: ai-engineering-api
 spec:
-  replicas: 1
+  # Replicas are managed by the HPA; omitted to avoid resetting its desired count.
   revisionHistoryLimit: 5
   progressDeadlineSeconds: 300
   minReadySeconds: 10
