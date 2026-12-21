@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import AdapterEvaluationPanel from './AdapterEvaluationPanel';
 import ModelComparisonChart from './ModelComparisonChart';
+import {parseTrainingCsv} from './trainingCsv.mjs';
 
 type Experiment = { id: string; name: string; model_id: string };
 type Run = { id: string; status: string; hyperparameters: Record<string, unknown>; dataset_version: string | null; git_commit_sha: string | null };
@@ -187,15 +188,8 @@ export default function ExperimentTracking({ auth, setAuth, models, role, author
     setError('');
     try {
       if (file.size > 200_000) throw new Error('Training CSV must be at most 200 KB.');
-      const lines = (await file.text()).replace(/^\uFEFF/, '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-      if (lines.length === 0) throw new Error('CSV is empty.');
-      const rows = lines.map(line => line.split(',').map(value => value.trim()));
-      if (rows.some(row => row.length !== 2)) throw new Error('Training CSV must contain exactly two columns: x,y.');
-      if (rows[0].some(value => !Number.isFinite(Number(value)))) rows.shift();
-      const values = rows.map(row => row.map(Number));
-      if (values.length < 50 || values.length > 2000) throw new Error('50–2000 data rows are required (excluding header).');
-      if (values.some(row => row.some(value => !Number.isFinite(value)))) throw new Error('Only finite numeric x,y values are supported.');
-      setTrainingDataset({ fileName: file.name, xValues: values.map(row => row[0]), yValues: values.map(row => row[1]) });
+      const raw = new TextDecoder('utf-8', {fatal:true}).decode(await file.arrayBuffer());
+      setTrainingDataset({ fileName: file.name, ...parseTrainingCsv(raw) });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Training CSV could not be read.');
     }

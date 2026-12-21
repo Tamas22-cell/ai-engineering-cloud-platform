@@ -32,6 +32,14 @@ class RunCreate(BaseModel):
     dataset_version: str | None = Field(default=None, max_length=160)
     git_commit_sha: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{40}$")
 
+    @field_validator("hyperparameters")
+    @classmethod
+    def reject_reserved_metadata(cls, value):
+        reserved = {"model_artifact", "artifact_sha256", "training_evidence"}
+        if reserved.intersection(value) or any(key.startswith("adapter_") for key in value):
+            raise ValueError("Artifact and adapter evidence fields are server-managed")
+        return value
+
 
 class RunStatusUpdate(BaseModel):
     status: str = Field(pattern="^(pending|running|completed|failed|cancelled)$")
@@ -101,7 +109,7 @@ async def create_run(experiment_id: str, data: RunCreate, user=Depends(require_r
 
 @router.patch("/runs/{run_id}/status")
 async def update_run_status(run_id: str, data: RunStatusUpdate, user=Depends(require_role("admin", "developer")), db: AsyncSession = Depends(get_db)):
-    item = await db.get(MLExperimentRun, valid_id(run_id))
+    item = await db.get(MLExperimentRun, valid_id(run_id), with_for_update=True, populate_existing=True)
     if item is None:
         raise HTTPException(status_code=404, detail="Run not found")
     allowed_transitions = {
@@ -134,7 +142,7 @@ async def list_metrics(run_id: str, limit: int = Query(100, ge=1, le=500), db: A
 @router.post("/runs/{run_id}/metrics", status_code=201)
 async def record_metric(run_id: str, data: MetricCreate, user=Depends(require_role("admin", "developer")), db: AsyncSession = Depends(get_db)):
     rid = valid_id(run_id)
-    run = await db.get(MLExperimentRun, rid)
+    run = await db.get(MLExperimentRun, rid, with_for_update=True, populate_existing=True)
     if run is None:
         raise HTTPException(status_code=404, detail="Run not found")
     if run.status in ("completed", "failed", "cancelled"):
@@ -270,7 +278,7 @@ async def import_adapter_evaluation(
     Does not verify external report authenticity or trigger model promotion.
     """
     rid = valid_id(run_id)
-    run = await db.get(MLExperimentRun, rid)
+    run = await db.get(MLExperimentRun, rid, with_for_update=True, populate_existing=True)
     if run is None:
         raise HTTPException(status_code=404, detail="Run not found")
     if run.status != "running":
