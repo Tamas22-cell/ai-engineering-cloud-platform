@@ -16,7 +16,7 @@ async def require_monitoring_key(
         )
 
     if not x_monitoring_key or not secrets.compare_digest(
-        x_monitoring_key, expected
+        x_monitoring_key.encode("utf-8"), expected.encode("utf-8")
     ):
         raise HTTPException(
             status_code=401,

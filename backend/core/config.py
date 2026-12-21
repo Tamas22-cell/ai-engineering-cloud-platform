@@ -5,7 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True)
 
     database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/aiplatform"
 
@@ -64,6 +64,18 @@ class Settings(BaseSettings):
     hf_base_url: str = "https://router.huggingface.co/v1"
     hf_model: str = "Qwen/Qwen3.5-9B"
     cors_origins: str = "http://localhost:3000,https://ai-engineering-cloud-platform.vercel.app"
+
+    @field_validator("environment")
+    @classmethod
+    def normalize_environment(cls, value: str) -> str:
+        return value.strip().lower()
+
+    @field_validator("cors_origins")
+    @classmethod
+    def reject_wildcard_origins(cls, value: str) -> str:
+        if "*" in [origin.strip() for origin in value.split(",")]:
+            raise ValueError("Wildcard CORS origins are not allowed")
+        return value
 
     @model_validator(mode="after")
     def validate_production_security(self):
