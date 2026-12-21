@@ -6,7 +6,9 @@ from models.document import Document
 from models.document_chunk import DocumentChunk
 from rag.persistent_search import search_stored_documents
 
-MODES = {"hybrid", "rerank", "graph"}
+from rag.neural_reranker import configured_path, rerank_neural
+
+MODES = {"hybrid", "rerank", "graph", "neural"}
 STOP = {"the", "and", "for", "what", "how", "with", "from", "this", "that", "are", "was", "van", "egy", "hogy", "milyen", "miért"}
 
 def terms(value):
@@ -67,6 +69,8 @@ def expand_graph(seeds, candidates, limit):
 async def retrieve_advanced(db, user_id, question, query_embedding, top_k, mode):
     if not user_id or mode not in MODES or not 1 <= top_k <= 20:
         raise ValueError("Invalid advanced retrieval request")
+    if mode == "neural":
+        configured_path()  # Fail explicitly when disabled; do not silently substitute lexical ranking.
     vector = await search_stored_documents(db, user_id, query_embedding, min(20, top_k * 3))
     # Bound lexical candidates; all queries are owner-scoped. SQL LIKE values are bound.
     tokens = list(dict.fromkeys(terms(question)))[:12]
@@ -83,6 +87,8 @@ async def retrieve_advanced(db, user_id, question, query_embedding, top_k, mode)
     ranked = fuse(vector, lexical[:60])
     if mode == "hybrid":
         return ranked[:top_k]
+    if mode == "neural":
+        return await rerank_neural(question, ranked, top_k)
     ranked = rerank(question, ranked)
     if mode == "rerank" or not ranked:
         return ranked[:top_k]

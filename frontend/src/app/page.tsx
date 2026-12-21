@@ -8,6 +8,7 @@ import AgentsView from './AgentsView';
 import MlopsView from './MlopsView';
 import QuantumView from './QuantumView';
 import LiveApiObservability from './LiveApiObservability';
+import AdminAgentMonitoring from './AdminAgentMonitoring';
 import { CiRunChart, ServiceDependencyChart } from './InfrastructureCharts';
 import AuditEventChart from './AuditEventChart';
 import SkillsEvidencePanel from './SkillsEvidencePanel';
@@ -711,6 +712,7 @@ function ObservabilityView({ telemetry, auth }: { telemetry: { step_timings_ms?:
   return <section className="max-w-5xl space-y-5">
     <div className="rounded-xl border border-cyan-500/20 bg-white/5 p-5"><h2 className="text-xl font-semibold">Multi-Agent RAG Observability</h2><p className="mt-2 text-sm text-slate-400">Live LangGraph execution metrics from the latest RAG question in this browser session. No simulated telemetry.</p></div>
     <LiveApiObservability />
+    {auth && <AdminAgentMonitoring key={auth.access_token} accessToken={auth.access_token} />}
     <div className="rounded-xl border border-white/10 bg-white/5 p-5">
       <h3 className="font-semibold">Langfuse trace export</h3>
       <p className="mt-2 text-sm text-cyan-200" role="status">{traceExportStatus}</p>

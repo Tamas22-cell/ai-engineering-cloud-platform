@@ -1,0 +1,2 @@
+# Optional local environment only. Not part of default backend image or CI dependencies.
+sentence-transformers>=6,<7
