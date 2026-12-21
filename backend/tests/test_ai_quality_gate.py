@@ -120,3 +120,76 @@ def test_invalid_quality_threshold_rejected(threshold):
 def test_invalid_regression_threshold_rejected(threshold):
     with pytest.raises(ValueError, match="Invalid regression threshold"):
         compare_quality(benchmark(), benchmark(), max_drop=threshold)
+
+
+from core.quality_evidence import validate_report_pair
+import hashlib
+
+
+def report_fixture(tmp_path, dataset_path):
+    rows = [{"user_input":"Question?", "response":"Answer", "reference":"Reference",
+             "retrieved_contexts":["Reference"]}]
+    path = tmp_path / "input.json"
+    path.write_text(json.dumps(rows),encoding="utf-8")
+    digest = hashlib.sha256(dataset_path.read_bytes()).hexdigest()
+    retrieval = {"dataset_hash":digest,"query_count":1,"top_k":1,
+                 "embedding_model":"test","embedding_provider":"fixture",
+                 "recall_at_k":1.0,"mrr_at_k":1.0,
+                 "results":[{"question":"Question?","relevant_passage_ids":["p1"],
+                             "retrieved_passage_ids":["p1"],"recall_at_k":1.0,
+                             "reciprocal_rank_at_k":1.0}]}
+    scores={"faithfulness":0.9,"context_precision":0.9,"context_recall":0.9}
+    ragas = {"dataset_hash":digest,"input_hash":hashlib.sha256(path.read_bytes()).hexdigest(),
+             "query_count":1,"sample_count":1,"provenance_validated":True,"engine":"ragas",
+             "engine_version":"fixture","judge_model":"test","judge_provider":"fixture",
+             "metrics":dict(scores),"results":[{"user_input":"Question?","metrics":scores}]}
+    return retrieval,ragas,path
+
+
+def test_report_pair_recomputes_complete_scores(tmp_path,dataset_path):
+    retrieval,ragas,path=report_fixture(tmp_path,dataset_path)
+    candidate=validate_report_pair(retrieval,ragas,path,dataset_path)
+    assert evaluate_quality_gate(candidate["metrics"])["passed"]
+    assert candidate["query_count"]==1
+
+
+@pytest.mark.parametrize("defect",["wrong_hash","input_hash","missing_row","duplicate_row","wrong_rank",
+                                   "wrong_aggregate","wrong_judge_aggregate","wrong_count","wrong_top_k",
+                                   "boolean_metric","missing_identity","unvalidated"])
+def test_report_pair_rejects_inconsistent_evidence(tmp_path,dataset_path,defect):
+    retrieval,ragas,path=report_fixture(tmp_path,dataset_path)
+    if defect=="wrong_hash": retrieval["dataset_hash"]="a"*64
+    elif defect=="input_hash": ragas["input_hash"]="a"*64
+    elif defect=="missing_row": ragas["results"]=[]
+    elif defect=="duplicate_row": retrieval["results"]*=2
+    elif defect=="wrong_rank": retrieval["results"][0]["retrieved_passage_ids"]=["unknown"]
+    elif defect=="wrong_aggregate": retrieval["recall_at_k"]=0.5
+    elif defect=="wrong_judge_aggregate": ragas["metrics"]["faithfulness"]=1
+    elif defect=="wrong_count": ragas["sample_count"]=2
+    elif defect=="wrong_top_k": retrieval["top_k"]=True
+    elif defect=="boolean_metric": ragas["results"][0]["metrics"]["faithfulness"]=True
+    elif defect=="missing_identity": ragas["judge_model"]=""
+    elif defect=="unvalidated": ragas["provenance_validated"]=False
+    with pytest.raises(ValueError):
+        validate_report_pair(retrieval,ragas,path,dataset_path)
+
+
+def test_cli_replaces_stale_pass_on_invalid_evidence(tmp_path,dataset_path,monkeypatch):
+    import run_quality_gate
+    retrieval,ragas,path=report_fixture(tmp_path,dataset_path)
+    r=tmp_path/"retrieval.json"
+    j=tmp_path/"ragas.json"
+    out=tmp_path/"gate.json"
+    r.write_text(json.dumps(retrieval),encoding="utf-8")
+    j.write_text(json.dumps(ragas),encoding="utf-8")
+    monkeypatch.setattr(run_quality_gate,"DATASET_PATH",dataset_path)
+    monkeypatch.setattr("sys.argv",["run_quality_gate","--retrieval",str(r),"--ragas",str(j),
+                                   "--input",str(path),"--output",str(out)])
+    assert run_quality_gate.main()==0
+    report=json.loads(out.read_text())
+    assert report["passed"] is True
+    assert report["benchmark_review_ready"] is False
+    assert report["production_promotion_authorized"] is False
+    j.write_text("invalid",encoding="utf-8")
+    assert run_quality_gate.main()==1
+    assert json.loads(out.read_text())["status"]=="INVALID_EVIDENCE"

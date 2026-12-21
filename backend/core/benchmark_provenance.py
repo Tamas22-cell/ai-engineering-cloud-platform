@@ -11,10 +11,16 @@ def validate_benchmark_input(
     dataset_bytes = dataset_path.read_bytes()
     dataset = json.loads(dataset_bytes)
 
+    if not isinstance(rows, list) or not rows or not dataset.get("passages") or not dataset.get("queries"):
+        raise ValueError("Empty or invalid benchmark dataset")
+
     passages = {
         p["id"]: p["text"]
         for p in dataset["passages"]
     }
+
+    if len(passages) != len(dataset["passages"]):
+        raise ValueError("Duplicate passage IDs")
 
     expected = {
         q["question"]: " ".join(
@@ -43,7 +49,7 @@ def validate_benchmark_input(
 
         contexts = row["retrieved_contexts"]
 
-        if not contexts or any(
+        if not isinstance(contexts, list) or not contexts or any(
             context not in passages.values()
             for context in contexts
         ):

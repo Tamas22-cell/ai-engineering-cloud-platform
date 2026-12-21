@@ -203,7 +203,7 @@ Owner-reported six-sample benchmark with Ollama Qwen2.5:7b: Ragas 0.4.4 faithful
 From the configured backend environment, generate benchmark rows with the existing embedding and answer providers (public built-in dataset only):
 
 ```powershell
-python prepare_ragas_benchmark.py --output ragas-input.json
+python prepare_ragas_benchmark.py --output ragas-input.json --retrieval-output retrieval-report.json
 ```
 
 In a separate Python environment install `backend/requirements-ragas.txt` and configure an OpenAI API key locally. Run from the backend directory:
@@ -213,3 +213,11 @@ python evaluate_ragas.py ragas-input.json --model gpt-4.1-mini --output ragas-re
 ```
 
 The judge sends public benchmark text to OpenAI and may incur costs. Never use private PDF content. Import the report in RAG → Ragas Evaluation Lab. The panel validates scores and aggregate consistency; it does not verify provenance or persist data. Real-provider scores remain unverified until an actual run succeeds.
+
+The generation preparation command defaults to configured Ollama providers only; explicit `--allow-provider-transfer` is required for configured non-Ollama providers. Verify the configured Ollama endpoint yourself. Use the exact input and retrieval output from the same run for the offline gate:
+
+```bash
+python run_quality_gate.py --retrieval retrieval-report.json --ragas ragas-report.json --input ragas-input.json --output quality-gate.json
+```
+
+Add `--baseline previous-quality-gate.json` for regression comparison (v2 evidence only). A threshold PASS without a baseline is not regression approval. The gate checks consistency, not provider authenticity or production promotion authorization.
