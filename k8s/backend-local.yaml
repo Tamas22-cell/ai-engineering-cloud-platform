@@ -7,7 +7,7 @@ metadata:
   labels:
     app: ai-engineering-api
 spec:
-  replicas: 1
+  # Defaults to one replica until the optional HPA manages scaling.
   selector:
     matchLabels:
       app: ai-engineering-api

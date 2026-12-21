@@ -24,12 +24,14 @@ spec:
           averageUtilization: 80
   behavior:
     scaleUp:
+      selectPolicy: Max
       stabilizationWindowSeconds: 30
       policies:
         - type: Pods
           value: 2
           periodSeconds: 30
     scaleDown:
+      selectPolicy: Max
       stabilizationWindowSeconds: 300
       policies:
         - type: Pods
