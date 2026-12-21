@@ -52,6 +52,21 @@ jobs:
           docker run --rm --entrypoint /bin/promtool -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" -w /etc/prometheus prom/prometheus:v3.5.0 test rules alerts.test.yml
       - name: Validate Alertmanager configuration
         run: docker run --rm --entrypoint /bin/amtool -v "$PWD/monitoring/alertmanager:/etc/alertmanager:ro" prom/alertmanager:v0.28.1 check-config /etc/alertmanager/alertmanager.yml
+      - name: Validate opt-in external webhook configuration without delivery
+        env:
+          PROMETHEUS_TOKEN_FILE: /tmp/ci-monitoring-token
+          ALERTMANAGER_WEBHOOK_URL_FILE: /tmp/ci-monitoring-webhook-url
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$ALERTMANAGER_WEBHOOK_URL_FILE"' EXIT
+          printf '%s' 'https://example.invalid/fixture' > "$ALERTMANAGER_WEBHOOK_URL_FILE"
+          python3 scripts/check-alert-webhook.py
+          docker compose -f docker-compose.monitoring.yml -f docker-compose.monitoring.webhook.yml config --quiet
+          docker run --rm --network none --entrypoint /bin/amtool -v "$PWD/monitoring/alertmanager:/etc/alertmanager:ro" -v "$ALERTMANAGER_WEBHOOK_URL_FILE:/run/secrets/alertmanager_webhook_url:ro" prom/alertmanager:v0.28.1 check-config /etc/alertmanager/alertmanager.webhook.yml
+          printf '%s' 'http://example.invalid/fixture' > "$ALERTMANAGER_WEBHOOK_URL_FILE"
+          if python3 scripts/check-alert-webhook.py; then exit 1; fi
+          printf '%s' 'https://user:pass@example.invalid/fixture' > "$ALERTMANAGER_WEBHOOK_URL_FILE"
+          if python3 scripts/check-alert-webhook.py; then exit 1; fi
       - name: Exercise actual Prometheus alert firing and resolved delivery
         timeout-minutes: 8
         env:

@@ -1,0 +1,11 @@
+# Explicit opt-in; never add this file to automatic startup.
+services:
+  alertmanager:
+    volumes:
+      - ./monitoring/alertmanager/alertmanager.webhook.yml:/etc/alertmanager/alertmanager.yml:ro
+      - type: bind
+        source: ${ALERTMANAGER_WEBHOOK_URL_FILE:?Set approved webhook URL file outside repository}
+        target: /run/secrets/alertmanager_webhook_url
+        read_only: true
+        bind:
+          create_host_path: false
