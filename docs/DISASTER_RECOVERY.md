@@ -125,3 +125,9 @@ These drills establish local restore execution, not full row-level integrity, of
 - Measured RPO and RTO.
 - Recovery monitoring and alerting.
 - Backup retention enforcement.
+
+## 11. Automated isolated backup/restore test
+
+CI runs `scripts/test-postgres-backup.ps1` using PowerShell 7 and an ephemeral pgvector PostgreSQL Compose project, with no published ports or hosted database credentials. It invokes the existing backup and recovery scripts against a synthetic fixture, checks SHA-256, verifies a restored row and vector independently, rejects a tampered archive, and checks temporary database and partial-file cleanup. The disposable container and fixture files are removed. No backup archives are uploaded to GitHub.
+
+This test is not a production backup schedule, full application recovery drill or proof of production RPO/RTO. The outstanding tasks above remain open. Local backups may contain sensitive data: do not sync unencrypted database dumps to a cloud folder or commit them to version control.

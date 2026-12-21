@@ -52,6 +52,10 @@ jobs:
           docker run --rm --entrypoint /bin/promtool -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" -w /etc/prometheus prom/prometheus:v3.5.0 test rules alerts.test.yml
       - name: Validate Alertmanager configuration
         run: docker run --rm --entrypoint /bin/amtool -v "$PWD/monitoring/alertmanager:/etc/alertmanager:ro" prom/alertmanager:v0.28.1 check-config /etc/alertmanager/alertmanager.yml
+      - name: Exercise PostgreSQL backup and isolated restore
+        shell: pwsh
+        timeout-minutes: 8
+        run: ./scripts/test-postgres-backup.ps1
   frontend:
     runs-on: ubuntu-latest
     defaults:

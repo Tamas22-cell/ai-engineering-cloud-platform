@@ -1,0 +1,105 @@
+# Disposable PostgreSQL fixture only. No application database or hosted credentials.
+[CmdletBinding()]
+param()
+$ErrorActionPreference = 'Stop'
+$id = [Guid]::NewGuid().ToString('N')
+$project = "backup-ci-$id"
+$work = Join-Path ([IO.Path]::GetTempPath()) $project
+$composeFile = Join-Path $work 'compose.yml'
+$oldFile = $env:COMPOSE_FILE
+$oldProject = $env:COMPOSE_PROJECT_NAME
+$oldEnvFiles = $env:COMPOSE_ENV_FILES
+
+function Invoke-TestDocker {
+    & docker @args
+    if ($LASTEXITCODE -ne 0) { throw "Docker fixture command failed (exit $LASTEXITCODE)." }
+}
+function Assert-FixtureValue {
+    param([string]$Database)
+    $value = Invoke-TestDocker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d $Database -Atc "SELECT label || ':' || embedding::text FROM backup_probe WHERE id = 1;"
+    if (($value -join '').Trim() -ne 'restore-fixture:[1,2,3]') {
+        throw 'Restored fixture row or vector did not match.'
+    }
+}
+
+try {
+    New-Item -ItemType Directory -Path (Join-Path $work 'scripts') -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'backup-postgres.ps1') -Destination (Join-Path $work 'scripts')
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'verify-postgres-restore.ps1') -Destination (Join-Path $work 'scripts')
+    @'
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: aiplatform
+      POSTGRES_HOST_AUTH_METHOD: trust
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "aiplatform"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+'@ | Set-Content -LiteralPath $composeFile -Encoding utf8
+    $env:COMPOSE_FILE = $composeFile
+    $env:COMPOSE_PROJECT_NAME = $project
+    $env:COMPOSE_ENV_FILES = $null
+    Push-Location $work
+    try {
+        Invoke-TestDocker compose up -d --wait --wait-timeout 90
+        Invoke-TestDocker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d aiplatform -c "CREATE EXTENSION vector; CREATE TABLE backup_probe (id integer PRIMARY KEY, label text NOT NULL, embedding vector(3)); INSERT INTO backup_probe VALUES (1, 'restore-fixture', '[1,2,3]');"
+        & (Join-Path $work 'scripts/backup-postgres.ps1')
+        $archives = @(Get-ChildItem -LiteralPath (Join-Path $work 'backups') -Filter '*.dump' -File)
+        if ($archives.Count -ne 1 -or $archives[0].Length -le 0) { throw 'Expected one nonempty archive.' }
+        $archive = $archives[0]
+        $sidecar = "$($archive.FullName).sha256"
+        $recorded = ((Get-Content -LiteralPath $sidecar -Raw).Trim() -split '\s+')[0]
+        if ((Get-FileHash -LiteralPath $archive.FullName -Algorithm SHA256).Hash -ne $recorded) {
+            throw 'Backup checksum does not match.'
+        }
+        $output = & (Join-Path $work 'scripts/verify-postgres-restore.ps1') -BackupPath $archive.FullName
+        $output | Write-Output
+        if (($output -join ' ') -notmatch 'RESTORE VERIFIED:') { throw 'Restore success was not reported.' }
+
+        # Independently inspect a restored fixture row and its pgvector value.
+        Invoke-TestDocker compose cp $archive.FullName postgres:/tmp/ci-roundtrip.dump
+        Invoke-TestDocker compose exec -T postgres createdb -U postgres ci_roundtrip
+        Invoke-TestDocker compose exec -T postgres pg_restore --exit-on-error --no-owner --no-acl -U postgres -d ci_roundtrip /tmp/ci-roundtrip.dump
+        Assert-FixtureValue -Database ci_roundtrip
+        Assert-FixtureValue -Database aiplatform
+
+        # A modified archive must be rejected before attempting restoration.
+        $tampered = Join-Path $work 'tampered.dump'
+        Copy-Item -LiteralPath $archive.FullName -Destination $tampered
+        Copy-Item -LiteralPath $sidecar -Destination "$tampered.sha256"
+        [IO.File]::AppendAllText($tampered, 'changed')
+        $rejected = $false
+        try {
+            & (Join-Path $work 'scripts/verify-postgres-restore.ps1') -BackupPath $tampered
+        } catch {
+            if ($_.Exception.Message -notmatch 'SHA-256 mismatch') { throw }
+            $rejected = $true
+        }
+        if (-not $rejected) { throw 'Tampered archive was not rejected.' }
+        $left = Invoke-TestDocker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -Atc "SELECT count(*) FROM pg_database WHERE datname LIKE 'aiplatform_verify_%';"
+        if (($left -join '').Trim() -ne '0') { throw 'Temporary restore database was not removed.' }
+        if (@(Get-ChildItem -LiteralPath (Join-Path $work 'backups') -Filter '*.partial').Count -ne 0) {
+            throw 'Partial backup files remain.'
+        }
+        Write-Output 'BACKUP CI VERIFIED: checksum, isolated restore, fixture row/vector integrity, tamper rejection and cleanup.'
+    } finally {
+        Pop-Location
+    }
+} finally {
+    try {
+        if (Test-Path -LiteralPath $composeFile) {
+            Invoke-TestDocker compose -f $composeFile -p $project down --volumes --remove-orphans
+        }
+    } finally {
+        $env:COMPOSE_FILE = $oldFile
+        $env:COMPOSE_PROJECT_NAME = $oldProject
+        $env:COMPOSE_ENV_FILES = $oldEnvFiles
+        if (Test-Path -LiteralPath $work) {
+            Remove-Item -LiteralPath $work -Recurse -Force
+        }
+    }
+}
