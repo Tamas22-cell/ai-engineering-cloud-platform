@@ -39,8 +39,8 @@ jobs:
           chmod +x "$RUNNER_TEMP/kind" "$RUNNER_TEMP/kubectl"
           python3 -m venv "$RUNNER_TEMP/hpa-venv"
           "$RUNNER_TEMP/hpa-venv/bin/pip" install PyYAML==6.0.2
-      - name: Exercise actual Kubernetes CPU-driven HPA scale-up
-        timeout-minutes: 12
+      - name: Exercise actual Kubernetes CPU-driven HPA scale-up and scale-down
+        timeout-minutes: 22
         env:
           CI_K8S_DRILL: disposable-kind-only
         run: bash scripts/test-ci-k8s-hpa.sh
