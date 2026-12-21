@@ -6,6 +6,7 @@ from agents.unified_agent import create_unified_agent
 from agents.monitoring import record_run, get_metrics
 from core.dependencies import get_current_user
 from core.rate_limit import rate_limit
+from core.rbac import require_role
 from fastapi import APIRouter, HTTPException, Depends
 from langchain_core.messages import HumanMessage
 from pydantic import BaseModel, Field, field_validator
@@ -73,4 +74,10 @@ async def invoke_agent(request: AgentRequest):
 
 @router.get("/metrics", dependencies=[Depends(require_monitoring_key)])
 async def agent_metrics():
+    return get_metrics()
+
+
+@router.get("/metrics/admin", dependencies=[Depends(require_role("admin"))])
+async def admin_agent_metrics():
+    """Global process-local metrics; only authenticated administrators."""
     return get_metrics()

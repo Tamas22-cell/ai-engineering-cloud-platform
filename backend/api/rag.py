@@ -11,6 +11,7 @@ from core.database import get_db
 from core.dependencies import get_current_user
 from rag.persistent_qa import PersistentRAGQuestionAnswering
 from rag.multi_agent import run_multi_agent_rag
+from rag.neural_reranker import configured_path, NeuralRerankerUnavailable
 
 
 router = APIRouter(prefix="/rag", tags=["RAG"])
@@ -19,7 +20,7 @@ router = APIRouter(prefix="/rag", tags=["RAG"])
 class RAGAskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     top_k: int = Field(default=5, ge=1, le=20)
-    retrieval_mode: Literal["vector", "hybrid", "rerank", "graph"] = "vector"
+    retrieval_mode: Literal["vector", "hybrid", "rerank", "graph", "neural"] = "vector"
 
 
 async def _record_usage(db: AsyncSession, user_id: str, usage: dict | None) -> None:
@@ -55,6 +56,8 @@ async def ask_document(
     db: AsyncSession = Depends(get_db),
 ):
     try:
+        if data.retrieval_mode == "neural":
+            configured_path()
         qa = PersistentRAGQuestionAnswering()
         result = await qa.ask(
             db=db,
@@ -65,6 +68,8 @@ async def ask_document(
         )
         await _record_usage(db, str(user.id), result.get("usage"))
         return result
+    except NeuralRerankerUnavailable:
+        raise HTTPException(status_code=503, detail="Local neural reranker unavailable; select another retrieval mode") from None
     except Exception as exc:
         raise HTTPException(
             status_code=503,
@@ -79,6 +84,8 @@ async def ask_multi_agent_document(
     db: AsyncSession = Depends(get_db),
 ):
     try:
+        if data.retrieval_mode == "neural":
+            configured_path()
         result = await run_multi_agent_rag(
             db=db,
             user_id=str(user.id),
@@ -88,5 +95,7 @@ async def ask_multi_agent_document(
         )
         await _record_usage(db, str(user.id), result.get("usage"))
         return result
+    except NeuralRerankerUnavailable:
+        raise HTTPException(status_code=503, detail="Local neural reranker unavailable; select another retrieval mode") from None
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Multi-agent RAG unavailable") from exc

@@ -27,7 +27,7 @@ test('missing metrics never render fabricated zeros', () => {
 });
 test('agent mode and monitoring refresh use new helpers', () => {
   const agent = readFileSync(new URL('../src/app/AgentsView.tsx', import.meta.url),'utf8');
-  const monitor = readFileSync(new URL('../src/app/monitoring/page.tsx', import.meta.url),'utf8');
+  const monitor = readFileSync(new URL('../src/app/AdminAgentMonitoring.tsx', import.meta.url),'utf8');
   assert.match(agent, /<option value="unified">/);
   assert.match(agent, /agentEndpoint\(mode\)/);
   assert.match(monitor, /monitoringCards\(metrics\)/);
