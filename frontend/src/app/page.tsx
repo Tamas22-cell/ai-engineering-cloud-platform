@@ -525,7 +525,7 @@ function Placeholder({
 
 function SkillsView({ onNavigate, auth }: { onNavigate: (page: string) => void; auth: SharedAuth | null }) {
   const [cloudStatus, setCloudStatus] = useState('Checking...');
-  type Evidence = { ci: string; infrastructure: string; audit: string; commit: string; completedAt: string; url: string };
+  type Evidence = { ci: string; infrastructure: string; audit: string; secretScanning: string; releaseChecks: string; commit: string; completedAt: string | null; checkedAt: string; url: string };
   const [ciEvidence, setCiEvidence] = useState<Evidence | null | undefined>(undefined);
   const [securityStatus, setSecurityStatus] = useState('Checking JWT...');
 
@@ -533,7 +533,7 @@ function SkillsView({ onNavigate, auth }: { onNavigate: (page: string) => void; 
     let cancelled = false;
     async function verifyCi() {
       try {
-        const response = await fetch('/api/readiness-ci', { cache: 'no-store', signal: AbortSignal.timeout(14000) });
+        const response = await fetch('/api/readiness-ci', { cache: 'no-store', signal: AbortSignal.timeout(24000) });
         if (!response.ok) throw new Error('CI evidence unavailable');
         const result = await response.json() as Evidence;
         if (!cancelled) setCiEvidence(result);
@@ -595,14 +595,14 @@ function SkillsView({ onNavigate, auth }: { onNavigate: (page: string) => void; 
   const kubernetesStatus = !ciEvidence ? ciPending : ciEvidence.infrastructure === 'passed' ? 'Docker/K8s CI passed'
     : ciEvidence.infrastructure === 'failed' ? 'Docker/K8s CI failed' : 'CI validation not verified';
   const ciStatus = !ciEvidence ? ciPending : ciEvidence.ci === 'passed' ? 'Main CI passed'
-    : ciEvidence.ci === 'failed' ? 'Main CI failed' : 'Main CI not verified';
+    : ciEvidence.ci === 'failed' ? 'Main CI failed' : ciEvidence.ci === 'pending' ? 'Main CI pending' : 'Main CI not verified';
   const auditStatus = ciEvidence?.audit === 'passed' ? 'Dependency audit passed'
     : ciEvidence?.audit === 'failed' ? 'Dependency audit failed' : securityStatus;
   const skills = [
     { name: 'Python Backend', detail: 'FastAPI service, authentication and live health checks.', status: cloudStatus === 'Core services online' ? 'Core services online' : cloudStatus, page: 'overview' },
     { name: 'Cloud Infrastructure', detail: 'Vercel frontend, Render API and PostgreSQL health checks.', status: cloudStatus, page: 'infra' },
-    { name: 'Docker / Kubernetes', detail: 'CI checks Docker Compose and Kubernetes manifests; no live cluster deployment verified.', status: kubernetesStatus, page: 'devops' },
-    { name: 'CI/CD', detail: 'Status of the latest completed main CI workflow.', status: ciStatus, page: 'devops' },
+    { name: 'Docker / Kubernetes', detail: 'CI checks Docker Compose, Kubernetes manifests and Terraform; no live cluster deployment verified.', status: kubernetesStatus, page: 'devops' },
+    { name: 'CI/CD', detail: 'CI evidence tied to the observed main commit, not a production release approval.', status: ciStatus, page: 'devops' },
     { name: 'AI Agent Development', detail: 'Agent chat and saved workflow history.', status: auth ? 'Signed in' : 'Sign-in required', page: 'agents' },
     { name: 'RAG Engineering', detail: 'PDF upload, indexing, Q&A and source citations.', status: auth ? 'Signed in' : 'Sign-in required', page: 'rag' },
     { name: 'MLOps', detail: 'Training, artifact versions, active prediction and verified rollback.', status: 'Admin activation', page: 'mlops' },
@@ -618,7 +618,7 @@ function SkillsView({ onNavigate, auth }: { onNavigate: (page: string) => void; 
       <SkillsEvidencePanel items={skills} onNavigate={onNavigate} />
       {ciEvidence ? (
         <a className="inline-block text-xs text-cyan-300 underline" href={ciEvidence.url} target="_blank" rel="noopener noreferrer">
-          GitHub CI evidence · {ciEvidence.commit.slice(0, 7)} · {new Date(ciEvidence.completedAt).toLocaleString('hu-HU')}
+          GitHub CI evidence · {ciEvidence.commit.slice(0, 7)} · checked {new Date(ciEvidence.checkedAt).toLocaleString('hu-HU')}
         </a>
       ) : ciEvidence === null ? (
         <a className="inline-block text-xs text-cyan-300 underline" href="https://github.com/Tamas22-cell/ai-engineering-cloud-platform/actions/workflows/ci.yml" target="_blank" rel="noopener noreferrer">Check CI evidence on GitHub</a>
