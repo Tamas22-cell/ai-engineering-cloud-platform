@@ -39,3 +39,6 @@ python -m pytest backend/tests/test_prometheus_metrics.py -v
 - External network, volumes and token configuration required
 - External notification delivery not configured
 - Alert thresholds require production calibration
+
+## CI monitoring checks
+The existing Docker Compose validation job checks monitoring Compose syntax, Prometheus configuration syntax, PromQL rules and Alertmanager configuration with the pinned monitoring images. The `alerts.test.yml` fixtures exercise backend outage timing, healthy traffic, sustained HTTP 5xx and idle traffic. These are synthetic CI tests, not evidence of production alert delivery or threshold calibration. No real metrics token or external notification receiver is needed for these checks.
