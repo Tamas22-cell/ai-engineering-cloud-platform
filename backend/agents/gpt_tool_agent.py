@@ -4,6 +4,7 @@ import os
 import xml.etree.ElementTree as ET
 
 import httpx
+from agents.tool_call_protocol import validate_calls, ollama_messages
 import structlog
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
@@ -248,44 +249,7 @@ async def call_model(state: MessagesState):
 
 
 async def call_ollama_model(state: MessagesState):
-    messages = [{
-        "role": "system",
-        "content": SYSTEM_INSTRUCTIONS,
-    }]
-
-    for message in state["messages"]:
-        if isinstance(message, HumanMessage):
-            messages.append({
-                "role": "user",
-                "content": str(message.content),
-            })
-
-        elif isinstance(message, AIMessage):
-            assistant_message = {
-                "role": "assistant",
-                "content": str(message.content or ""),
-            }
-
-            if message.tool_calls:
-                assistant_message["tool_calls"] = [
-                    {
-                        "type": "function",
-                        "function": {
-                            "name": call["name"],
-                            "arguments": call["args"],
-                        },
-                    }
-                    for call in message.tool_calls
-                ]
-
-            messages.append(assistant_message)
-
-        elif isinstance(message, ToolMessage):
-            messages.append({
-                "role": "tool",
-                "tool_name": message.name or "",
-                "content": str(message.content),
-            })
+    messages = ollama_messages(state["messages"], SYSTEM_INSTRUCTIONS)
 
     ollama_tools = [
         {
@@ -314,21 +278,7 @@ async def call_ollama_model(state: MessagesState):
         data = response.json()
 
     answer = data.get("message", {})
-    tool_calls = []
-
-    for index, call in enumerate(answer.get("tool_calls") or []):
-        function = call.get("function", {})
-        arguments = function.get("arguments", {})
-
-        if isinstance(arguments, str):
-            arguments = json.loads(arguments)
-
-        tool_calls.append({
-            "name": function["name"],
-            "args": arguments,
-            "id": call.get("id") or f"ollama-call-{index}",
-            "type": "tool_call",
-        })
+    tool_calls = validate_calls(answer.get("tool_calls"), TOOLS, state["messages"], allow_missing_id=True)
 
     structlog.get_logger().info(
         "agent_tool_llm_token_usage",
@@ -405,10 +355,8 @@ async def call_openai_model(state: MessagesState):
     for item in response.output:
         if item.type == "function_call":
             tool_calls.append({
-                "name": item.name,
-                "args": json.loads(item.arguments),
                 "id": item.call_id,
-                "type": "tool_call",
+                "function": {"name": item.name, "arguments": item.arguments},
             })
 
         elif item.type == "message":
@@ -420,7 +368,7 @@ async def call_openai_model(state: MessagesState):
         "messages": [
             AIMessage(
                 content="\n".join(texts),
-                tool_calls=tool_calls,
+                tool_calls=validate_calls(tool_calls, TOOLS, state["messages"]),
             )
         ]
     }
@@ -478,18 +426,10 @@ async def call_huggingface_model(state: MessagesState):
         max_tokens=300,
     )
     choice = response.choices[0].message
-    tool_calls = []
-
-    for index, call in enumerate(choice.tool_calls or []):
-        arguments = call.function.arguments or "{}"
-        if isinstance(arguments, str):
-            arguments = json.loads(arguments)
-        tool_calls.append({
-            "name": call.function.name,
-            "args": arguments,
-            "id": call.id or f"huggingface-call-{index}",
-            "type": "tool_call",
-        })
+    tool_calls = validate_calls([
+        {"id": call.id, "function":{"name": call.function.name, "arguments":call.function.arguments}}
+        for call in choice.tool_calls or []
+    ], TOOLS, state["messages"])
 
     usage = response.usage
     if usage is not None:
@@ -562,6 +502,8 @@ async def run_gpt_tool_agent(message: str):
                 ToolMessage(
                     content=raw,
                     tool_call_id="github-inspection",
+                    name="inspect_project_github",
+                    status="error" if "error" in data else "success",
                 ),
                 AIMessage(content=answer),
             ]

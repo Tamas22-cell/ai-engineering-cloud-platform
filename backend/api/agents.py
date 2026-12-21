@@ -4,6 +4,7 @@ import structlog
 from openai import AuthenticationError, PermissionDeniedError, RateLimitError, APIConnectionError, APIStatusError
 
 from agents.gpt_tool_agent import run_gpt_tool_agent
+from agents.execution_contract import extract_agent_result
 from fastapi import Depends, HTTPException
 from core.config import settings
 from core.dependencies import get_current_user
@@ -112,7 +113,8 @@ async def tool_chat(
 ):
     try:
         result = await asyncio.wait_for(run_gpt_tool_agent(data.message), timeout=30)
-        return ChatResponse(response=str(result["messages"][-1].content))
+        answer, _ = extract_agent_result(result)
+        return ChatResponse(response=answer)
     except TimeoutError:
         logger.warning("tool_agent_timeout", timeout_seconds=30)
         raise HTTPException(status_code=504, detail="AI tool request timed out")

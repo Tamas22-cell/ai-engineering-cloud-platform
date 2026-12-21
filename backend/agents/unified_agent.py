@@ -1,6 +1,7 @@
 ﻿import json
 
 import httpx
+from agents.tool_call_protocol import validate_calls, ollama_messages
 from agents.llm_client import create_huggingface_client
 from agents.unified_tools import get_all_agent_tools
 from agents.ollama_quantum_agent import route_tools
@@ -11,7 +12,6 @@ from langgraph.prebuilt import ToolNode
 
 async def create_unified_agent():
     tools = await get_all_agent_tools()
-    allowed = {t.name: t for t in tools}
 
     async def agent_node(state: MessagesState):
         definitions = []
@@ -25,12 +25,7 @@ async def create_unified_agent():
                 params = {"type": "object", "properties": {}}
             definitions.append({"type": "function", "function": {"name": t.name, "description": t.description or t.name, "parameters": params}})
 
-        messages = [{"role": "system", "content": "Select the correct tool. Never invent arguments."}]
-        for m in state["messages"]:
-            if isinstance(m, HumanMessage):
-                messages.append({"role": "user", "content": str(m.content)})
-            elif isinstance(m, ToolMessage):
-                messages.append({"role": "tool", "content": str(m.content)})
+        messages = ollama_messages(state["messages"], "Select the correct tool. Never invent arguments.")
 
         if settings.llm_provider.lower() == "huggingface":
             hf_messages = [{"role": "system", "content": "Select the correct tool. Never invent arguments."}]
@@ -78,7 +73,7 @@ async def create_unified_agent():
                         "id": call.id,
                         "function": {
                             "name": call.function.name,
-                            "arguments": call.function.arguments or "{}",
+                            "arguments": call.function.arguments,
                         },
                     }
                     for call in (choice.tool_calls or [])
@@ -92,29 +87,8 @@ async def create_unified_agent():
         else:
             raise RuntimeError("Unsupported LLM provider")
 
-        calls = []
-        for i, call in enumerate(result.get("tool_calls", [])):
-            fn = call.get("function", {})
-            name = fn.get("name")
-            if name not in allowed:
-                continue
-            args = fn.get("arguments", {})
-            if isinstance(args, str):
-                try:
-                    args = json.loads(args)
-                except json.JSONDecodeError:
-                    args = {}
-            if not isinstance(args, dict):
-                args = {}
-            schema = allowed[name].args_schema
-            if isinstance(schema, dict):
-                fields = set(schema.get("properties", {}))
-            elif hasattr(schema, "model_fields"):
-                fields = set(schema.model_fields)
-            else:
-                fields = set()
-            args = {k: v for k, v in args.items() if k in fields}
-            calls.append({"name": name, "args": args, "id": call.get("id") or f"call-{i}", "type": "tool_call"})
+        calls = validate_calls(result.get("tool_calls"), tools, state["messages"],
+                               allow_missing_id=settings.llm_provider.lower() == "ollama")
 
         return {"messages": [AIMessage(content=result.get("content") or "", tool_calls=calls)]}
 
