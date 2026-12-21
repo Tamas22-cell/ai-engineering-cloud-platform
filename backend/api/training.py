@@ -3,7 +3,6 @@ from datetime import datetime, timedelta, timezone
 import os
 import re
 import hashlib
-import hmac
 import json
 import math
 from time import perf_counter
@@ -20,6 +19,7 @@ from core.rbac import require_role
 from models.ml_experiment import MLExperiment, MLExperimentRun, MLExperimentMetric
 from models.active_model_version import ActiveModelVersion
 from models.audit_log import AuditLog
+from core.artifact_integrity import artifact_checks, artifact_integrity, model_parameters
 
 router = APIRouter(prefix="/mlops/training", tags=["MLOps Training"])
 
@@ -102,7 +102,7 @@ async def train_regression(
         train, test = indices[:cutoff], indices[cutoff:]
         # Standardized inputs keep bounded gradient descent stable.
         mean, std = float(x[train].mean()), float(x[train].std())
-        if std < 1e-12:
+        if not math.isfinite(mean) or not math.isfinite(std) or std < 1e-12:
             raise ValueError("Degenerate training data")
         xt = (x[train] - mean) / std
         xv = (x[test] - mean) / std
@@ -117,6 +117,8 @@ async def train_regression(
         rmse = float(np.sqrt(np.mean(residual ** 2)))
         denominator = float(np.sum((y[test] - np.mean(y[test])) ** 2))
         r2 = float(1 - np.sum(residual ** 2) / denominator) if denominator > 0 else 0.0
+        if not all(math.isfinite(v) for v in (weight, bias, mae, rmse, r2)):
+            raise ValueError("Training produced non-finite results")
         # Portable model artifact persisted in PostgreSQL JSONB (not ephemeral disk).
         artifact = {
             "schema_version": 1,
@@ -139,7 +141,10 @@ async def train_regression(
         run.status = "completed"
         run.finished_at = datetime.now(timezone.utc)
         await db.commit()
-    except Exception:
+    except ValueError:
+        await db.rollback()
+        raise HTTPException(status_code=422, detail="Training data produced invalid model parameters or metrics") from None
+    except BaseException:
         await db.rollback()
         raise
     return {
@@ -170,30 +175,38 @@ async def list_artifact_versions(
         .order_by(MLExperimentRun.created_at.desc(), MLExperimentRun.id.desc())
         .limit(100)
     )
+    pointer = await db.get(ActiveModelVersion, experiment_id)
+    active_id = pointer.run_id if pointer else None
+    runs = list(result.scalars())
+    # Preserve visibility of an older active version outside the latest 100 runs.
+    if active_id and not any(run.id == active_id for run in runs):
+        active_run = await db.get(MLExperimentRun, active_id)
+        if active_run is not None and active_run.experiment_id == experiment_id:
+            runs.append(active_run)
     versions = []
-    for run in result.scalars():
-        data = run.hyperparameters or {}
+    for run in runs:
+        data = run.hyperparameters if isinstance(run.hyperparameters, dict) else {}
         artifact, digest = data.get("model_artifact"), data.get("artifact_sha256")
-        if not isinstance(artifact, dict) or not isinstance(digest, str):
+        checks = artifact_checks(run)
+        if not checks["artifact_present"] and run.id != active_id:
             continue
-        try:
-            canonical = json.dumps(artifact, sort_keys=True, separators=(",", ":"), allow_nan=False)
-            valid = hmac.compare_digest(hashlib.sha256(canonical.encode("utf-8")).hexdigest(), digest)
-        except (TypeError, ValueError):
-            valid = False
         versions.append({
             "version_id": run.id,
             "run_id": run.id,
-            "artifact_sha256": digest,
-            "integrity_ok": valid,
-            "schema_version": artifact.get("schema_version"),
+            "artifact_sha256": digest if isinstance(digest, str) else None,
+            "integrity_ok": checks["integrity_ok"],
+            "eligible_for_activation_review": all(checks.values()),
+            "schema_version": artifact.get("schema_version") if isinstance(artifact, dict) else None,
             "dataset_version": run.dataset_version,
             "git_commit_sha": run.git_commit_sha,
             "created_at": run.created_at,
-            "active": False,
+            "active": run.id == active_id,
         })
     return {"experiment_id": experiment_id, "versions": versions,
-            "active_version_id": None, "rollback_supported": False}
+            "active_version_id": active_id,
+            "active_version_valid": any(v["active"] and v["eligible_for_activation_review"] for v in versions) if active_id else None,
+            "rollback_supported": any(not v["active"] and v["eligible_for_activation_review"] for v in versions)}
+
 
 
 
@@ -214,20 +227,7 @@ async def rollback_preview(
     run = await db.get(MLExperimentRun, rid)
     if run is None or run.experiment_id != eid:
         raise HTTPException(status_code=404, detail="Run not found in experiment")
-    params = run.hyperparameters or {}
-    artifact, digest = params.get("model_artifact"), params.get("artifact_sha256")
-    checks = {
-        "completed": run.status == "completed",
-        "artifact_present": isinstance(artifact, dict) and isinstance(digest, str),
-        "supported_schema": isinstance(artifact, dict) and artifact.get("schema_version") == 1 and artifact.get("algorithm") == "numpy_gradient_descent",
-        "integrity_ok": False,
-    }
-    if checks["artifact_present"]:
-        try:
-            canonical = json.dumps(artifact, sort_keys=True, separators=(",", ":"), allow_nan=False)
-            checks["integrity_ok"] = hmac.compare_digest(hashlib.sha256(canonical.encode("utf-8")).hexdigest(), digest)
-        except (ValueError, TypeError):
-            pass
+    checks = artifact_checks(run)
     return {"experiment_id": eid, "target_run_id": rid, "checks": checks,
             "eligible_for_activation_review": all(checks.values()),
             "active_version_changed": False, "artifact_deployed": False}
@@ -252,9 +252,7 @@ async def get_training_artifact(
     digest = params.get("artifact_sha256")
     if not isinstance(artifact, dict) or not isinstance(digest, str):
         raise HTTPException(status_code=404, detail="No stored artifact for this run")
-    canonical = json.dumps(artifact, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    actual = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-    if not hmac.compare_digest(actual, digest):
+    if not artifact_integrity(artifact, digest):
         raise HTTPException(status_code=409, detail="Artifact integrity check failed")
     return {"run_id": run.id, "git_commit_sha": run.git_commit_sha,
             "dataset_version": run.dataset_version, "artifact": artifact,
@@ -286,17 +284,9 @@ async def predict_from_training_run(
     if not isinstance(artifact, dict) or not isinstance(digest, str):
         raise HTTPException(status_code=404, detail="Model artifact not available")
     try:
-        canonical = json.dumps(artifact, sort_keys=True, separators=(",", ":"), allow_nan=False)
-        actual = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-        if not hmac.compare_digest(actual, digest):
+        if not artifact_integrity(artifact, digest):
             raise HTTPException(status_code=409, detail="Artifact integrity check failed")
-        if artifact.get("schema_version") != 1 or artifact.get("algorithm") != "numpy_gradient_descent":
-            raise HTTPException(status_code=422, detail="Unsupported model artifact")
-        p = artifact["parameters"]
-        weight, bias = float(p["weight"]), float(p["bias"])
-        mean, std = float(p["input_mean"]), float(p["input_std"])
-        if not all(math.isfinite(v) for v in (weight, bias, mean, std)) or std <= 0:
-            raise ValueError("Invalid model parameters")
+        weight, bias, mean, std = model_parameters(artifact)
         if not all(math.isfinite(v) for v in request.values):
             raise ValueError("Non-finite input")
         predictions = [weight * ((v - mean) / std) + bias for v in request.values]
@@ -310,6 +300,8 @@ async def predict_from_training_run(
         values = np.asarray(request.values, dtype=float)
         batch_mean = float(np.mean(values))
         batch_std = float(np.std(values))
+        if not math.isfinite(batch_mean) or not math.isfinite(batch_std):
+            raise ValueError("Invalid batch moments")
         outlier_count = int(np.count_nonzero(np.abs((values - mean) / std) > 3.0))
         await db.execute(text("""
             INSERT INTO mlops_input_drift_batches
@@ -344,13 +336,12 @@ async def input_drift_summary(
         raise HTTPException(status_code=404, detail="Run not found")
     if run.status != "completed":
         raise HTTPException(status_code=409, detail="Training run is not completed")
-    artifact = (run.hyperparameters or {}).get("model_artifact")
-    parameters = artifact.get("parameters") if isinstance(artifact, dict) else None
+    stored = run.hyperparameters or {}
+    artifact = stored.get("model_artifact")
     try:
-        baseline_mean = float(parameters["input_mean"])
-        baseline_std = float(parameters["input_std"])
-        if not math.isfinite(baseline_mean) or not math.isfinite(baseline_std) or baseline_std <= 0:
-            raise ValueError("Invalid baseline")
+        if not artifact_integrity(artifact, stored.get("artifact_sha256")):
+            raise ValueError("Invalid baseline integrity")
+        _, _, baseline_mean, baseline_std = model_parameters(artifact)
     except (TypeError, KeyError, ValueError):
         raise HTTPException(status_code=409, detail="Training baseline is unavailable")
     since = datetime.now(timezone.utc) - timedelta(days=30)
@@ -438,16 +429,7 @@ async def activate_model_version(
     run = await db.get(MLExperimentRun, rid)
     if run is None or run.experiment_id != eid:
         raise HTTPException(status_code=404, detail="Run not found in experiment")
-    params = run.hyperparameters or {}
-    artifact, digest = params.get("model_artifact"), params.get("artifact_sha256")
-    if run.status != "completed" or not isinstance(artifact, dict) or not isinstance(digest, str):
-        raise HTTPException(status_code=409, detail="Run has no completed model artifact")
-    try:
-        canonical = json.dumps(artifact, sort_keys=True, separators=(",", ":"), allow_nan=False)
-        valid = hmac.compare_digest(hashlib.sha256(canonical.encode("utf-8")).hexdigest(), digest)
-    except (TypeError, ValueError):
-        valid = False
-    if not valid or artifact.get("schema_version") != 1 or artifact.get("algorithm") != "numpy_gradient_descent":
+    if not all(artifact_checks(run).values()):
         raise HTTPException(status_code=409, detail="Unsupported or corrupted model artifact")
     pointer = await db.get(ActiveModelVersion, eid)
     previous_run_id = pointer.run_id if pointer else None

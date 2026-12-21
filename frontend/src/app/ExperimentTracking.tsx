@@ -22,7 +22,7 @@ export default function ExperimentTracking({ auth, setAuth, models, role, author
   const [activeValues, setActiveValues] = useState('0, 1, 2');
   const [activePrediction, setActivePrediction] = useState<number[] | null>(null);
   const [activePredictBusy, setActivePredictBusy] = useState(false);
-  const [artifactVersions, setArtifactVersions] = useState<{ version_id: string; run_id: string; active: boolean; integrity_ok: boolean; dataset_version?: string | null; created_at?: string }[]>([]);
+  const [artifactVersions, setArtifactVersions] = useState<{ version_id: string; run_id: string; active: boolean; integrity_ok: boolean; eligible_for_activation_review?: boolean; dataset_version?: string | null; created_at?: string }[]>([]);
   const [artifactBusy, setArtifactBusy] = useState(false);
   const [rollbackTarget, setRollbackTarget] = useState('');
   const [rollbackPreview, setRollbackPreview] = useState<Record<string, unknown> | null>(null);
@@ -552,11 +552,11 @@ export default function ExperimentTracking({ auth, setAuth, models, role, author
           <button type="button" disabled={!auth || artifactBusy} onClick={() => void loadArtifactVersions()} className="rounded border border-cyan-400/40 px-2 py-1 text-xs text-cyan-200 disabled:opacity-50">{artifactBusy ? 'Loading...' : 'Refresh versions'}</button>
         </div>
         {artifactVersions.length > 0 && <div className="space-y-2 text-xs">
-          {artifactVersions.map(version => <p key={version.version_id} className="break-all text-slate-300">Run: {version.run_id} · integrity: {version.integrity_ok ? 'valid' : 'invalid'}{version.active ? ' · active' : ''}</p>)}
+          {artifactVersions.map(version => <p key={version.version_id} className="break-all text-slate-300">Run: {version.run_id} · integrity: {version.integrity_ok ? 'valid' : 'invalid'}{version.active ? ' · active' : ''}{version.eligible_for_activation_review === false ? ' · not eligible for activation' : ''}</p>)}
           <div className="flex flex-wrap gap-2">
             <select aria-label="Rollback target run" value={rollbackTarget} onChange={e => { setRollbackTarget(e.target.value); setRollbackPreview(null); }} className="min-w-48 flex-1 rounded bg-[#11151C] p-2">
               <option value="">Select previous run</option>
-              {artifactVersions.map(version => <option key={version.run_id} value={version.run_id}>{version.run_id.slice(0, 8)}{version.active ? ' (active)' : ''}</option>)}
+              {artifactVersions.map(version => <option key={version.run_id} value={version.run_id} disabled={version.eligible_for_activation_review === false}>{version.run_id.slice(0, 8)}{version.active ? ' (active)' : ''}</option>)}
             </select>
             <button type="button" disabled={!rollbackTarget || rollbackBusy} onClick={() => void previewRollback()} className="rounded border border-cyan-400/40 px-3 py-2 text-xs text-cyan-200 disabled:opacity-50">{rollbackBusy ? 'Verification...' : 'Verify rollback'}</button>
           </div>
