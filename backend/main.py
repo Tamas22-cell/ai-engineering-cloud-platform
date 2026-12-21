@@ -11,6 +11,9 @@ from uuid import uuid4
 
 from fastapi import Request
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from core.http_safety import validation_error_response, safe_method
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.health import router as health_router
@@ -32,9 +35,9 @@ async def lifespan(app: FastAPI):
         try:
             await grant_developer(bootstrap_email, confirm=True)
             logger.info("developer_bootstrap_completed")
-        except Exception:
+        except Exception as exc:
             # A missing or mismatched account must never take the API offline.
-            logger.exception("developer_bootstrap_failed_no_role_change")
+            logger.error("developer_bootstrap_failed_no_role_change", error_type=type(exc).__name__)
 
     # Separate, explicit, single-account admin bootstrap. This is deliberately
     # not exposed as an HTTP endpoint. Remove both Render variables immediately
@@ -46,9 +49,9 @@ async def lifespan(app: FastAPI):
         try:
             await grant_admin(admin_email, confirm=True)
             logger.info("admin_bootstrap_completed")
-        except Exception:
+        except Exception as exc:
             # A missing/mismatched account must never take the API offline.
-            logger.exception("admin_bootstrap_failed_no_role_change")
+            logger.error("admin_bootstrap_failed_no_role_change", error_type=type(exc).__name__)
 
     tracer_provider = configure_langfuse()
     logger.info(
@@ -71,6 +74,11 @@ app = FastAPI(
 FastAPIInstrumentor.instrument_app(app, excluded_urls="health/(live|ready|integrations(/langfuse-probe)?)")
 
 
+@app.exception_handler(RequestValidationError)
+async def safe_validation_error(request: Request, exc: RequestValidationError):
+    return validation_error_response(exc)
+
+
 @app.middleware("http")
 async def request_observability(request: Request, call_next):
     """Log request metadata only; never log tokens, prompts or document contents."""
@@ -78,20 +86,23 @@ async def request_observability(request: Request, call_next):
     start = perf_counter()
     try:
         response = await call_next(request)
-    except Exception:
-        logger.exception(
+    except Exception as exc:
+        # Exception messages, repr and traceback may contain prompts, tokens,
+        # provider URLs or database parameters. Log only the exception class.
+        logger.error(
             "http_request_failed",
             request_id=request_id,
-            method=request.method,
-            route=request.scope.get("route").path if request.scope.get("route") else "unmatched",
+            method=safe_method(request.method),
+            route=getattr(request.scope.get("route"), "path", "unmatched"),
+            error_type=type(exc).__name__,
             duration_ms=round((perf_counter() - start) * 1000, 2),
         )
-        raise
+        response = JSONResponse(status_code=500, content={"detail": "Internal server error"})
     logger.info(
         "http_request_completed",
         request_id=request_id,
-        method=request.method,
-        route=request.scope.get("route").path if request.scope.get("route") else "unmatched",
+        method=safe_method(request.method),
+        route=getattr(request.scope.get("route"), "path", "unmatched"),
         status_code=response.status_code,
         duration_ms=round((perf_counter() - start) * 1000, 2),
     )
@@ -99,6 +110,7 @@ async def request_observability(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Cache-Control"] = "no-store"
     return response
 
 
@@ -199,7 +211,7 @@ async def prometheus_monitoring(request: Request, call_next):
                 "unmatched",
             )
             record_request(
-                request.method,
+                safe_method(request.method),
                 route,
                 status,
                 perf_counter() - start,

@@ -45,3 +45,10 @@ def test_browser_metrics_enforce_admin_role(monkeypatch, role, expected):
     response = TestClient(app).get("/agent/metrics/admin")
     assert response.status_code == expected
     assert read.call_count == (1 if role == "admin" else 0)
+
+
+def test_non_ascii_monitoring_key_is_rejected_without_internal_error(monkeypatch):
+    monkeypatch.setenv("MONITORING_API_KEY", "fixture-monitoring-key")
+    response = TestClient(app).get("/agent/metrics", headers=[(b"x-monitoring-key", b"\xe9")])
+    assert response.status_code == 401
+    assert response.json() == {"detail":"Unauthorized"}

@@ -178,7 +178,7 @@ async def logout(
             event_type="logout_success",
             user_id=str(user.id),
         )
-    except Exception:
-        logging.getLogger(__name__).exception("audit write failed: logout_success")
+    except Exception as exc:
+        logging.getLogger(__name__).error("audit write failed: logout_success error_type=%s", type(exc).__name__)
     return {"message": "Logged out successfully"}
 
