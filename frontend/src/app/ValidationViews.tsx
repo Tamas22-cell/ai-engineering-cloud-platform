@@ -1,5 +1,6 @@
 import RecoveryHistoryPanel from './RecoveryHistoryPanel';
 import ReadinessChecklistPanel from './ReadinessChecklistPanel';
+import CurrentReleaseChecksPanel from './CurrentReleaseChecksPanel';
 import type { ReactNode } from 'react';
 import QualityChartPanel from './QualityChartPanel';
 
@@ -75,13 +76,14 @@ export function ReadinessView() {
   ];
   return <div className="space-y-5">
     <Header title="Production Readiness" description="Engineering evidence snapshot · December 20, 2026. Release candidate, not a production certification." />
-    <Metrics items={ [['Published release', 'v1.0.0-rc.1'], ['PR #106 checks', '11/11'], ['Local restore', '18 tables']] } />
+    <Metrics items={ [['Published release', 'v1.0.0-rc.1'], ['Historical PR #106 checks', '11/11'], ['Local restore', '18 tables']] } />
+    <CurrentReleaseChecksPanel />
     <ReadinessChecklistPanel />
     <Section title="Six-phase validation">
       {phases.map(([name, detail]) => <div key={name} className="border-b border-white/10 pb-3 last:border-0"><p className="font-semibold">{name}</p><p className="mt-1 text-[#9AA3AE]">{detail}</p></div>)}
     </Section>
     <Section title="Release decision">
-      <p className="text-amber-300">Stable v1.0.0 has not been approved. These results refer to the recorded local validation and PR #106, not the current deployment status.</p>
+      <p className="text-amber-300">Stable v1.0.0 has not been approved. The historical results and current GitHub checks do not establish deployment status or operational readiness.</p>
       <p><Source path="/releases/tag/v1.0.0-rc.1">Published release candidate</Source></p>
       <p><Source path="/blob/main/docs/PRODUCTION_READINESS.md">Production readiness checklist</Source></p>
       <p><Source path="/actions">Current GitHub Actions runs</Source></p>
