@@ -54,3 +54,29 @@ def test_latency_histogram():
     before = metric._sum.get()
     record_request("GET", "/latency-test", 200, 0.125)
     assert abs(metric._sum.get() - before - 0.125) < 1e-9
+
+
+def test_pool_metrics_read_current_counters_without_connection(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from prometheus_client.parser import text_string_to_metric_families
+    from core import prometheus_metrics as metrics
+    pool = SimpleNamespace(checkedout=lambda:2,checkedin=lambda:1,overflow=lambda:-2,size=lambda:5)
+    fake = SimpleNamespace(pool=pool,connect=Mock(side_effect=AssertionError("Scrape must not connect")))
+    monkeypatch.setattr(metrics,"engine",fake)
+    monkeypatch.setattr(metrics.settings,"database_max_overflow",10)
+    monkeypatch.setenv("PROMETHEUS_TOKEN","fixture-token")
+    response=client.get("/metrics",headers={"Authorization":"Bearer fixture-token"})
+    assert response.status_code==200
+    samples={sample.name:sample.value for family in text_string_to_metric_families(response.text) for sample in family.samples}
+    assert samples["ai_cloud_db_pool_checked_out"]==2
+    assert samples["ai_cloud_db_pool_idle"]==1
+    assert samples["ai_cloud_db_pool_overflow"]==0
+    assert samples["ai_cloud_db_pool_capacity"]==15
+    pool.overflow=lambda:3
+    pool.checkedout=lambda:8
+    response=client.get("/metrics",headers={"Authorization":"Bearer fixture-token"})
+    samples={sample.name:sample.value for family in text_string_to_metric_families(response.text) for sample in family.samples}
+    assert samples["ai_cloud_db_pool_overflow"]==3
+    assert samples["ai_cloud_db_pool_checked_out"]==8
+    fake.connect.assert_not_called()

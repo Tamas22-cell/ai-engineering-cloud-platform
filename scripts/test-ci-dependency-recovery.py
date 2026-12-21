@@ -61,6 +61,10 @@ async def run_drill(services):
     from core.rate_limit import rate_limit
     from core.security import create_refresh_token
     from core.sessions import save_refresh_token, consume_refresh_token
+    from core.prometheus_metrics import router as metrics_router
+    from prometheus_client.parser import text_string_to_metric_families
+    from unittest.mock import patch
+    from sqlalchemy import text
 
     if settings.database_url != EXPECTED_DB or settings.redis_url != EXPECTED_REDIS:
         raise RuntimeError("Effective application settings do not match disposable services")
@@ -68,6 +72,7 @@ async def run_drill(services):
     # No application startup, external traces, bootstrap or LLM calls.
     app = FastAPI()
     app.include_router(health.router)
+    app.include_router(metrics_router)
     fixture_path = "/ci-rate-limit-" + uuid4().hex
 
     @app.get(fixture_path, dependencies=[Depends(rate_limit(2, 60))])
@@ -107,6 +112,27 @@ async def run_drill(services):
             await expect(client, "/health/ready", 200, {"status": "ready", "database": "connected"})
             await expect(client, "/health/integrations", 200, {"redis": "connected"})
             evidence["checks"]["baseline"] = True
+
+            # Scrape the authenticated endpoint during a real checkout and after
+            # check-in. No SQL or extra connection is needed for the scrape.
+            async def pool_sample():
+                response = await asyncio.wait_for(client.get("/metrics",headers={"Authorization":"Bearer ci-pool-fixture"}),timeout=12)
+                assert response.status_code == 200
+                return {s.name:s.value for family in text_string_to_metric_families(response.text) for s in family.samples}
+            with patch.dict(os.environ, {"PROMETHEUS_TOKEN":"ci-pool-fixture"}):
+                await expect(client,"/metrics",404)
+                before = await pool_sample()
+                assert before["ai_cloud_db_pool_checked_out"] == 0
+                assert before["ai_cloud_db_pool_capacity"] == settings.database_pool_size + settings.database_max_overflow
+                async with engine.connect() as connection:
+                    await connection.execute(text("SELECT 1"))
+                    during = await pool_sample()
+                    assert during["ai_cloud_db_pool_checked_out"] == 1
+                after = await pool_sample()
+                assert after["ai_cloud_db_pool_checked_out"] == 0
+                assert after["ai_cloud_db_pool_idle"] >= 1
+                assert after["ai_cloud_db_pool_overflow"] == 0
+            evidence["checks"]["authenticated_pool_metrics_real_checkout"] = True
 
             await stop("postgres")
             await expect(client, "/health/live", 200, {"status": "ok"})
