@@ -27,3 +27,15 @@ test('empty drift history offers working import and record controls without pres
  assert.match(form,/latency_ms:String\(performanceSeed\.baseline\.latency_ms\)/);
  assert.match(form,/parseDriftMetrics\(baseline\),current:parseDriftMetrics\(current\)/);
 });
+
+test('invalid or pending baseline replacement blocks comparison until explicit recovery',()=>{
+ const importer=readFileSync(new URL('../src/app/PerformanceDriftImport.tsx',import.meta.url),'utf8');
+ assert.match(importer,/useState<PerformanceReport\|null>\(recorded\)/);
+ assert.match(importer,/setBaseline\(file\?null:recorded\)/);
+ assert.match(importer,/current&&confirmed&&reference&&baseline/);
+ assert.match(importer,/Restore recorded baseline/);
+ assert.match(importer,/\+\+ids\.current\.baseline/);
+ assert.match(importer,/baselineInput\.current\.value=''/);
+ assert.match(importer,/Baseline import: \{errors\.baseline\}/);
+ assert.match(importer,/Current import: \{errors\.current\}/);
+});
