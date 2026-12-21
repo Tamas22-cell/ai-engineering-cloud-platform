@@ -71,7 +71,8 @@ jobs:
           }
           if (-not $refused) { throw 'Local chaos opt-in guard did not refuse execution.' }
   frontend:
-    runs-on: ubuntu-latest
+    # Playwright 1.56.1 supports Noble; ubuntu-latest moved to 26.04.
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
