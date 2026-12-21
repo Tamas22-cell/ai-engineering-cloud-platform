@@ -16,6 +16,7 @@ route:
     # Aggregated HTTP rate/latency rules discard the job label.
     - receiver: external-webhook
       matchers:
+        - job=""
         - alertname=~"HighHTTPErrorRate|HighP95Latency"
         - severity=~"critical|warning"
 
