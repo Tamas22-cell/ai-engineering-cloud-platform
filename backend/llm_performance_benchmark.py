@@ -46,23 +46,27 @@ def run_request():
     start = time.perf_counter()
     first_token = None
     tokens = None
+    completed = False
 
     try:
         with urllib.request.urlopen(request, timeout=120) as response:
             for line in response:
                 line = line.decode().strip()
 
-                if not line.startswith("data: "):
+                if not line.startswith("data:"):
                     continue
 
-                data = line[6:]
+                data = line[5:].strip()
 
                 if data == "[DONE]":
+                    completed = True
                     break
 
                 chunk = json.loads(data)
+                if not isinstance(chunk, dict) or chunk.get("error"):
+                    raise RuntimeError("Invalid streaming response")
 
-                if chunk.get("usage"):
+                if chunk.get("usage") is not None:
                     tokens = chunk["usage"]["completion_tokens"]
 
                 for choice in chunk.get("choices", []):
@@ -71,8 +75,10 @@ def run_request():
 
         elapsed = time.perf_counter() - start
 
-        if first_token is None or tokens is None:
+        if not completed or first_token is None:
             raise RuntimeError("Incomplete streaming metrics")
+        if type(tokens) is not int or tokens <= 0 or elapsed <= 0:
+            raise RuntimeError("Invalid streaming token or timing metrics")
 
         return {
             "success": True,
@@ -83,7 +89,8 @@ def run_request():
         }
 
     except Exception as exc:
-        return {"success": False, "error": str(exc)}
+        # Do not persist raw server payloads or exception details in reports.
+        return {"success": False, "error": type(exc).__name__}
 
 
 def benchmark(concurrency):
