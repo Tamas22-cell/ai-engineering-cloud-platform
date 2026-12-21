@@ -12,7 +12,7 @@ guard = runpy.run_path(str(Path(__file__).with_name("test-ci-dependency-recovery
 async def exercise():
     from httpx import ASGITransport, AsyncClient
     from langchain_core.messages import AIMessage
-    from sqlalchemy import delete, text
+    from sqlalchemy import delete, text, event
     from core.config import settings
     from core.database import AsyncSessionLocal, engine
     from core.security import create_access_token
@@ -85,8 +85,24 @@ async def exercise():
         assert result.status_code == status, (method,path,result.status_code,status)
         return result.json()
 
+    # Exercise deployed schema mode on the already migrated CI database.
+    # Reject any attempted runtime DDL, even if IF NOT EXISTS would succeed.
+    def forbid_runtime_ddl(conn,cursor,statement,parameters,context,executemany):
+        if statement.lstrip().upper().startswith(("CREATE ","ALTER ","DROP ")):
+            raise AssertionError("Runtime DDL forbidden in migrated schema mode")
+
+    original_environment = settings.environment
+    settings.environment = "staging"
+    event.listen(engine.sync_engine,"before_cursor_execute",forbid_runtime_ddl)
     try:
         async with AsyncSessionLocal() as db:
+            assert (await db.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == "f193ac7e042b"
+            tables = ("agent_workflow_history","agent_workflow_runs","agent_approvals","prompt_versions")
+            for table in tables:
+                assert (await db.execute(text("SELECT to_regclass(:name) IS NOT NULL"),{"name":table})).scalar_one()
+            for index in ("idx_prompt_active_version","ix_agent_workflow_runs_owner_created","ix_agent_approvals_owner_created"):
+                assert (await db.execute(text("SELECT to_regclass(:name) IS NOT NULL"),{"name":index})).scalar_one()
+            checks["agent_schema_migration_and_indexes"] = True
             db.add_all([User(id=uid,email=f"ci-agent-{uid}@example.invalid",hashed_password="not-a-login",role=role) for uid,role in [(ua,"developer"),(ub,"developer"),(viewer,"viewer")]])
             await db.commit()
         # Real graph, middleware, authentication, rate limiting and PostgreSQL.
@@ -229,7 +245,10 @@ async def exercise():
                     events = (await db.execute(text("SELECT event_type FROM audit_logs WHERE user_id=:uid"),{"uid":ua})).scalars().all()
                 assert {"approval_requested","approval_approved","approval_execution_completed","approval_execution_denied","prompt_version_created","prompt_version_activated"} <= set(events)
                 checks["persisted_agent_audit_events"] = True
+        checks["agent_stores_operate_without_runtime_ddl"] = True
     finally:
+        event.remove(engine.sync_engine,"before_cursor_execute",forbid_runtime_ddl)
+        settings.environment = original_environment
         try:
             async with AsyncSessionLocal() as db:
                 for table in ("agent_workflow_history","agent_workflow_runs","agent_approvals","prompt_versions"):

@@ -3,6 +3,7 @@ from datetime import datetime
 from sqlalchemy import text
 
 from core.database import engine
+from agents.schema_mode import allow_runtime_agent_ddl
 from agents.human_in_the_loop import create_approval_request
 
 
@@ -23,15 +24,17 @@ CREATE TABLE IF NOT EXISTS agent_approvals (
 
 
 async def initialize_store():
-    async with engine.begin() as conn:
-        await conn.execute(text(CREATE_TABLE))
+    if allow_runtime_agent_ddl():
+        async with engine.begin() as conn:
+            await conn.execute(text(CREATE_TABLE))
 
 
 async def save_approval(task: str, user_id: str):
     approval = create_approval_request(task, user_id)
 
     async with engine.begin() as conn:
-        await conn.execute(text(CREATE_TABLE))
+        if allow_runtime_agent_ddl():
+            await conn.execute(text(CREATE_TABLE))
 
         await conn.execute(text("""
             INSERT INTO agent_approvals (
@@ -55,7 +58,8 @@ async def save_approval(task: str, user_id: str):
 
 async def list_approvals(user_id: str):
     async with engine.begin() as conn:
-        await conn.execute(text(CREATE_TABLE))
+        if allow_runtime_agent_ddl():
+            await conn.execute(text(CREATE_TABLE))
 
         await conn.execute(text("""
             UPDATE agent_approvals

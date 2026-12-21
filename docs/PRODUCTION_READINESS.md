@@ -243,3 +243,8 @@ Authenticated Prometheus metrics expose checked-out, idle, nonnegative overflow 
 ## Database query observability (2026-12-21)
 
 SQLAlchemy cursor hooks record a Prometheus duration histogram with success/error labels only, and Grafana displays successful cursor P95 and outcome rates. Existing pool gauges remain. The disposable PostgreSQL drill verifies real cursor-error and success increments after rollback. Query text and parameters are not used in metric labels or observations. This measures cursor execution rather than full transaction/pool acquisition latency and does not count every connection failure. No database-specific threshold is activated before representative production measurements and operator review; no live performance claims.
+
+
+### Agent persistence schema reliability
+
+Alembic revision `f193ac7e042b` adopts the four existing agent persistence tables without dropping data, retains prompt version uniqueness, and adds owner/time indexes for workflow runs and approvals. Production and other deployed environments must apply migrations before serving agent traffic. Request-time agent DDL is disabled in those environments; the legacy local/development bootstrap remains for compatibility. CI verifies the migrated schema and exercises agent workflows with runtime DDL rejected. Downgrade removes only the two newly introduced indexes, preserving tables used by earlier releases. Existing incompatible hand-modified tables are not automatically repaired. Index creation can take locks; review backups and deploy sequencing before applying to a busy database. No live database migration or production performance measurement was performed.

@@ -1,11 +1,11 @@
 """Persistent, user-scoped workflow history stored in PostgreSQL.
 
-The table is created idempotently for the initial MVP; move the schema to
-Alembic before the next production release.
+Schema is managed by Alembic; legacy local development may bootstrap tables.
 """
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from core.database import engine
+from agents.schema_mode import allow_runtime_agent_ddl
 
 _CREATE = """
 CREATE TABLE IF NOT EXISTS agent_workflow_history (
@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS agent_workflow_history (
 
 async def load_history(user_id: str, thread_id: str) -> list[dict[str, str]]:
     async with engine.begin() as connection:
-        await connection.execute(text(_CREATE))
+        if allow_runtime_agent_ddl():
+            await connection.execute(text(_CREATE))
         result = await connection.execute(
             text("SELECT history FROM agent_workflow_history WHERE user_id=:user_id AND thread_id=:thread_id"),
             {"user_id": user_id, "thread_id": thread_id},
@@ -32,7 +33,8 @@ async def load_history(user_id: str, thread_id: str) -> list[dict[str, str]]:
 async def save_history(user_id: str, thread_id: str, history: list[dict[str, str]]) -> None:
     import json
     async with engine.begin() as connection:
-        await connection.execute(text(_CREATE))
+        if allow_runtime_agent_ddl():
+            await connection.execute(text(_CREATE))
         await connection.execute(text("""
             INSERT INTO agent_workflow_history (user_id, thread_id, history, updated_at)
             VALUES (:user_id, :thread_id, CAST(:history AS jsonb), NOW())
@@ -62,7 +64,8 @@ async def record_workflow_run(user_id: str, thread_id: str, task: str,
     import json
     from uuid import uuid4
     async with engine.begin() as connection:
-        await connection.execute(text(_RUNS_CREATE))
+        if allow_runtime_agent_ddl():
+            await connection.execute(text(_RUNS_CREATE))
         await connection.execute(text("""
             INSERT INTO agent_workflow_runs
             (id, user_id, thread_id, task, status, duration_ms, step_timings)
@@ -89,8 +92,10 @@ async def complete_workflow_run(user_id: str, thread_id: str, task: str,
         raise ValueError("Completed workflow answer cannot be empty")
     params = {"user_id": user_id, "thread_id": thread_id}
     async with engine.begin() as connection:
-        await connection.execute(text(_CREATE))
-        await connection.execute(text(_RUNS_CREATE))
+        if allow_runtime_agent_ddl():
+            await connection.execute(text(_CREATE))
+        if allow_runtime_agent_ddl():
+            await connection.execute(text(_RUNS_CREATE))
         # Also serialize first-time writers to an initially absent row.
         await connection.execute(text("""
             INSERT INTO agent_workflow_history (user_id, thread_id)
@@ -123,7 +128,8 @@ async def complete_workflow_run(user_id: str, thread_id: str, task: str,
 
 async def list_workflow_runs(user_id: str, limit: int = 20) -> list[dict]:
     async with engine.begin() as connection:
-        await connection.execute(text(_RUNS_CREATE))
+        if allow_runtime_agent_ddl():
+            await connection.execute(text(_RUNS_CREATE))
         result = await connection.execute(text("""
             SELECT id, thread_id, task, status, duration_ms, step_timings, created_at
             FROM agent_workflow_runs WHERE user_id = :user_id
