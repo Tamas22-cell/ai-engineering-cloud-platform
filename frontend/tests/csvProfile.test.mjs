@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {parseCsv, profileCsv} from '../src/app/csvProfile.mjs';
 
 test('preserves explicit all-empty records and counts missing and duplicates',()=>{
-  const p=profileCsv('a,b\u005cn,\u005cn"",""\u005cn,\u005cn1,2','fixture.csv');
+  const p=profileCsv('a,b\n,\n"",""\n,\n1,2','fixture.csv');
   assert.equal(p.rows,4);
   assert.deepEqual(p.columns.map(c=>c.missing),[3,3]);
   assert.equal(p.duplicateRows,2);
