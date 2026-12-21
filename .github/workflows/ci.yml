@@ -69,6 +69,38 @@ jobs:
           if python3 scripts/check-alert-webhook.py; then exit 1; fi
           printf '%s' 'https://user:pass@example.invalid/fixture' > "$ALERTMANAGER_WEBHOOK_URL_FILE"
           if python3 scripts/check-alert-webhook.py; then exit 1; fi
+      - name: Verify default and opt-in Alertmanager routing contracts
+        env:
+          ALERTMANAGER_WEBHOOK_URL_FILE: /tmp/ci-monitoring-routing-url
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$ALERTMANAGER_WEBHOOK_URL_FILE"' EXIT
+          printf '%s' 'https://example.invalid/fixture' > "$ALERTMANAGER_WEBHOOK_URL_FILE"
+          route_test() {
+            local config="$1" receiver="$2"
+            shift 2
+            docker run --rm --network none --entrypoint /bin/amtool \
+              -v "$PWD/monitoring/alertmanager:/etc/alertmanager:ro" \
+              -v "$ALERTMANAGER_WEBHOOK_URL_FILE:/run/secrets/alertmanager_webhook_url:ro" \
+              prom/alertmanager:v0.28.1 config routes test \
+              --config.file="/etc/alertmanager/$config" --verify.receivers="$receiver" "$@"
+          }
+          # The default configuration must never select an external receiver.
+          route_test alertmanager.yml local alertname=BackendDown job=ai-engineering-cloud severity=critical
+          route_test alertmanager.yml local alertname=HighP95Latency severity=warning
+          # Actual application rules, including aggregates without a job label.
+          route_test alertmanager.webhook.yml external-webhook alertname=BackendDown job=ai-engineering-cloud severity=critical
+          route_test alertmanager.webhook.yml external-webhook alertname=HighCPU job=ai-engineering-cloud severity=warning
+          route_test alertmanager.webhook.yml external-webhook alertname=HighRAM job=ai-engineering-cloud severity=warning
+          route_test alertmanager.webhook.yml external-webhook alertname=HighP95Latency severity=warning
+          route_test alertmanager.webhook.yml external-webhook alertname=HighHTTPErrorRate severity=critical
+          # Unrelated jobs, informational alerts and unrecognized jobless alerts stay local.
+          route_test alertmanager.webhook.yml local alertname=BackendDown job=another-service severity=critical
+          route_test alertmanager.webhook.yml local alertname=HighP95Latency job=another-service severity=warning
+          route_test alertmanager.webhook.yml local alertname=HighHTTPErrorRate job=another-service severity=critical
+          route_test alertmanager.webhook.yml local alertname=HighCPU job=ai-engineering-cloud severity=info
+          route_test alertmanager.webhook.yml local alertname=HighP95Latency severity=info
+          route_test alertmanager.webhook.yml local alertname=UnknownAlert severity=critical
       - name: Exercise actual Prometheus alert firing and resolved delivery
         timeout-minutes: 8
         env:
