@@ -121,3 +121,39 @@ async def test_executor_rejects_failed_or_incomplete_tool_execution(monkeypatch,
     monkeypatch.setattr(workflow,"run_gpt_tool_agent",AsyncMock(return_value={"messages":messages}))
     with pytest.raises(AgentResultError):
         await workflow.run_planner_executor_reviewer("fixture")
+
+
+@pytest.mark.asyncio
+async def test_workflow_commits_validated_turn_not_stale_history(monkeypatch):
+    from api import agents
+    from types import SimpleNamespace
+    from uuid import uuid4
+    uid, tid = uuid4(), uuid4()
+    commit = AsyncMock()
+    monkeypatch.setattr(agents,"load_history",AsyncMock(return_value=[]))
+    monkeypatch.setattr(agents,"run_planner_executor_reviewer",AsyncMock(return_value={
+        "final_answer":"answer","plan":"plan","execution":"execution","review":"review",
+        "history":[{"role":"user","content":"stale snapshot"}],
+    }))
+    monkeypatch.setattr(agents,"complete_workflow_run",commit)
+    response = await agents.workflow_chat(agents.WorkflowRequest(task="new task",thread_id=tid),SimpleNamespace(id=uid))
+    assert response.response == "answer"
+    assert commit.await_args.args[:4] == (str(uid),str(tid),"new task","answer")
+
+
+@pytest.mark.asyncio
+async def test_invalid_workflow_response_is_not_committed(monkeypatch):
+    from api import agents
+    from types import SimpleNamespace
+    from uuid import uuid4
+    from fastapi import HTTPException
+    commit = AsyncMock()
+    monkeypatch.setattr(agents,"load_history",AsyncMock(return_value=[]))
+    monkeypatch.setattr(agents,"run_planner_executor_reviewer",AsyncMock(return_value={"final_answer":"answer"}))
+    monkeypatch.setattr(agents,"complete_workflow_run",commit)
+    monkeypatch.setattr(agents,"record_workflow_run",AsyncMock())
+    with pytest.raises(HTTPException) as exc:
+        await agents.workflow_chat(agents.WorkflowRequest(task="invalid result"),SimpleNamespace(id=uuid4()))
+    assert exc.value.status_code == 503
+    commit.assert_not_awaited()
+    assert agents.record_workflow_run.await_args.args[3] == "failed"
