@@ -8,7 +8,7 @@ const installRoot = process.env.PLAYWRIGHT_MODULE_ROOT;
 if (!installRoot || !path.isAbsolute(installRoot)) throw new Error('Set PLAYWRIGHT_MODULE_ROOT to the isolated Playwright installation');
 const { chromium } = createRequire(path.join(installRoot, 'package.json'))('playwright');
 const origin = 'http://127.0.0.1:3100';
-const names = ['Overview','Agents','RAG','MLOps','Quantum AI','Data Eng','DevOps','Infrastructure','Observability','FinOps','Security','Skills','Performance','AI Quality','Disaster Recovery','Production Readiness','LLMOps','Agent Control','AI Governance','Automation Hub'];
+const names = ['Overview','Agents','Agent Monitoring','RAG','MLOps','Quantum AI','Data Eng','DevOps','Infrastructure','Observability','FinOps','Security','Skills','Performance','AI Quality','Disaster Recovery','Production Readiness','LLMOps','Agent Control','AI Governance','Automation Hub'];
 let browser;
 before(async () => { browser = await chromium.launch({ headless:true }); });
 after(async () => { await browser?.close(); });
@@ -62,7 +62,7 @@ async function isolated(viewport, run) {
 }
 
 async function go(page,label,mobile=false) {
-  if (mobile) await page.getByRole('button',{name:'Show dashboards · 20',exact:true}).click();
+  if (mobile) await page.getByRole('button',{name:'Show dashboards · 21',exact:true}).click();
   const nav = page.getByRole('navigation',{name:'Workspace dashboards'});
   // Match the trailing label, allowing the existing decorative emoji.
   const button = page.locator('#workspace-navigation button').filter({hasText: new RegExp('^[^A-Za-z0-9]*' + label + '$')});
@@ -70,13 +70,13 @@ async function go(page,label,mobile=false) {
   await page.locator('header h1').filter({hasText:new RegExp('^'+label+'$')}).waitFor();
   assert.equal(await button.getAttribute('aria-current'),'page');
   if (mobile) assert.equal(await nav.isVisible(),false);
-  await page.locator('#workspace-content').locator('h2,h3').first().waitFor({state:'visible'});
+  await page.locator('#workspace-content').locator('h1,h2,h3').first().waitFor({state:'visible'});
 }
 
-test('desktop: all 20 workspaces mount and navigate', {timeout:90000}, async () => {
+test('desktop: all 21 workspaces mount and navigate', {timeout:90000}, async () => {
   await isolated({width:1440,height:900}, async ({page}) => {
     const nav = page.getByRole('navigation',{name:'Workspace dashboards'});
-    assert.equal(await nav.getByRole('button').count(),20);
+    assert.equal(await nav.getByRole('button').count(),21);
     for (const name of names) {
       await go(page,name);
       assert.ok((await page.locator('#workspace-content').innerText()).trim().length>20,name+' is empty');
@@ -112,6 +112,9 @@ test('mobile: collapsed navigation and CSV profile + downloaded JSON', {timeout:
 
 test('login error, shared session and nonadmin monitoring refusal', {timeout:60000}, async () => {
   await isolated({width:1440,height:900}, async ({page,calls,allowLogin}) => {
+    await go(page,'Agent Monitoring');
+    await page.getByText('Sign in with an administrator account in Agents to view global agent metrics.',{exact:true}).waitFor();
+    assert.equal(calls.some(x=>x.path==='/api/agent-metrics'),false);
     await go(page,'Agents');
     await page.getByLabel('Email',{exact:true}).fill('fixture@example.invalid');
     await page.getByLabel('Password',{exact:true}).fill('fixture-password-not-real');
@@ -120,6 +123,9 @@ test('login error, shared session and nonadmin monitoring refusal', {timeout:600
     allowLogin();
     await page.getByRole('button',{name:'Sign in',exact:true}).click();
     await page.getByRole('button',{name:'Sign out',exact:true}).waitFor();
+    await go(page,'Agent Monitoring');
+    await page.getByText('Administrator access required. Sign in again if the session expired.',{exact:false}).first().waitFor();
+    assert.ok(calls.some(x=>x.path==='/api/agent-metrics'&&x.authorization==='Bearer fixture-access'));
     await go(page,'Observability');
     await page.getByText('Administrator access required. Sign in again if the session expired.',{exact:false}).first().waitFor();
     assert.ok(calls.some(x=>x.path==='/api/agent-metrics'&&x.authorization==='Bearer fixture-access'));
