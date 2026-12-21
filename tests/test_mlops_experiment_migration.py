@@ -22,7 +22,9 @@ def test_experiment_migration_is_in_alembic_history():
     render_billing_revision = script.get_revision("e6f0b2914c73")
     assert render_billing_revision is not None
     assert render_billing_revision.down_revision == "d4c8a71f209b"
-    assert script.get_heads() == ["e6f0b2914c73"]
+    agent_revision = script.get_revision("f193ac7e042b")
+    assert agent_revision.down_revision == "e6f0b2914c73"
+    assert script.get_heads() == ["f193ac7e042b"]
 
 
 def test_experiment_migration_creates_only_isolated_tables(monkeypatch):

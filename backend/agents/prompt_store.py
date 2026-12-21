@@ -1,5 +1,6 @@
 ﻿from sqlalchemy import text
 from core.database import engine
+from agents.schema_mode import allow_runtime_agent_ddl
 from agents.prompt_versioning import (
     create_prompt_version,
 )
@@ -21,6 +22,8 @@ CREATE TABLE IF NOT EXISTS prompt_versions (
 
 
 async def initialize_store():
+    if not allow_runtime_agent_ddl():
+        return
     async with engine.begin() as conn:
         await conn.execute(text(CREATE_TABLE))
 
