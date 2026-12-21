@@ -20,6 +20,7 @@ from models.ml_experiment import MLExperiment, MLExperimentRun, MLExperimentMetr
 from models.active_model_version import ActiveModelVersion
 from models.audit_log import AuditLog
 from core.artifact_integrity import artifact_checks, artifact_integrity, model_parameters
+from core.training_evidence import prepare_training_data
 
 router = APIRouter(prefix="/mlops/training", tags=["MLOps Training"])
 
@@ -62,16 +63,13 @@ async def train_regression(
 
     revision = os.getenv('RENDER_GIT_COMMIT', '')
     revision = revision if re.fullmatch(r'[a-fA-F0-9]{40}', revision) else None
-    dataset_source = "uploaded_csv" if config.x_values is not None else "synthetic"
-    if config.x_values is not None and config.y_values is not None:
-        dataset_payload = json.dumps(
-            list(zip(config.x_values, config.y_values)),
-            separators=(",", ":"),
-            allow_nan=False,
-        )
-        dataset_version = "uploaded-linear-v1-" + hashlib.sha256(dataset_payload.encode("utf-8")).hexdigest()[:16]
-    else:
-        dataset_version = f"synthetic-linear-v1-seed-{config.seed}"
+    try:
+        x, y, train, test, dataset_version, evidence = prepare_training_data(config)
+    except (ValueError, OverflowError):
+        raise HTTPException(status_code=422, detail="Invalid training dataset") from None
+    dataset_source = evidence["dataset_source"]
+    sample_count = evidence["sample_count"]
+    cutoff = evidence["train_samples"]
     started = perf_counter()
     run = MLExperimentRun(
         experiment_id=experiment_id,
@@ -84,22 +82,12 @@ async def train_regression(
             **config.model_dump(exclude={"x_values", "y_values"}),
             "algorithm": "numpy_gradient_descent",
             "dataset": dataset_source,
+            "training_evidence": evidence,
         },
     )
-    db.add(run)
-    await db.flush()
     try:
-        rng = np.random.default_rng(config.seed)
-        if config.x_values is not None and config.y_values is not None:
-            x = np.asarray(config.x_values, dtype=np.float64)
-            y = np.asarray(config.y_values, dtype=np.float64)
-        else:
-            x = rng.normal(size=config.samples)
-            y = 2.5 * x + 0.7 + rng.normal(scale=config.noise, size=config.samples)
-        sample_count = int(x.size)
-        indices = rng.permutation(sample_count)
-        cutoff = int(sample_count * 0.8)
-        train, test = indices[:cutoff], indices[cutoff:]
+        db.add(run)
+        await db.flush()
         # Standardized inputs keep bounded gradient descent stable.
         mean, std = float(x[train].mean()), float(x[train].std())
         if not math.isfinite(mean) or not math.isfinite(std) or std < 1e-12:
