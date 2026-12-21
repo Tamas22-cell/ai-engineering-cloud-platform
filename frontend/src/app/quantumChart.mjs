@@ -14,7 +14,8 @@ export function quantumSeries(id,result){
  }else if(id==='portfolio'){
   groups.push(group('Selection probabilities','%',[['Selected state',result.selection_probability],['Feasible states',result.feasible_probability]],'probability'));
  }else if(id==='qaoa'){
-  groups.push(group('Cut objective','edges',[['Sampled cut',result.cut_value],['Expected cut',result.expected_cut],['Classical optimum',result.classical_baseline?.cut_value]]));
+  groups.push(group('Cut objective','edges',[['Most probable state cut',result.cut_value],['Expected cut',result.expected_cut],['Classical optimum',result.classical_baseline?.cut_value]]));
+  groups.push(group('Optimal-state probability','%',[['Optimal states',result.optimal_state_probability]],'probability'));
  }else if(id==='vqe'){
   groups.push(group('Energy comparison','energy units',[['VQE estimate',result.ground_state_energy],['Exact ground state',result.exact_energy]]));
  }else if(id==='qml'){
