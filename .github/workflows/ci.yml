@@ -114,7 +114,7 @@ jobs:
           PY
       - run: python -m alembic upgrade head
       - name: Run backend tests with JUnit report
-        run: PYTHONPATH=backend pytest -q tests --junitxml=pytest-results.xml
+        run: PYTHONPATH=backend python -m pytest -q tests backend/tests --junitxml=pytest-results.xml
       - name: Upload backend test report
         if: always()
         uses: actions/upload-artifact@v5
