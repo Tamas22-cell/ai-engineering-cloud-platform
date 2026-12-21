@@ -89,6 +89,8 @@ jobs:
         env:
           NEXT_PUBLIC_API_URL: http://127.0.0.1:3100/backend
           BACKEND_URL: http://127.0.0.1:9
+      - name: Validate browser test syntax
+        run: node --check browser-tests/dashboard.test.mjs
       - name: Install isolated browser test runtime
         timeout-minutes: 8
         run: |
