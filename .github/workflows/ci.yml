@@ -52,6 +52,18 @@ jobs:
           docker run --rm --entrypoint /bin/promtool -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" -w /etc/prometheus prom/prometheus:v3.5.0 test rules alerts.test.yml
       - name: Validate Alertmanager configuration
         run: docker run --rm --entrypoint /bin/amtool -v "$PWD/monitoring/alertmanager:/etc/alertmanager:ro" prom/alertmanager:v0.28.1 check-config /etc/alertmanager/alertmanager.yml
+      - name: Exercise actual Prometheus alert firing and resolved delivery
+        timeout-minutes: 8
+        env:
+          CI_MONITORING_DRILL: disposable-containers-only
+        run: python3 scripts/test-ci-monitoring-delivery.py
+      - name: Upload monitoring delivery evidence
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: monitoring-delivery-results
+          path: monitoring-delivery-results.json
+          if-no-files-found: warn
       - name: Exercise PostgreSQL backup and isolated restore
         shell: pwsh
         timeout-minutes: 8

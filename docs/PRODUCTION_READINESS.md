@@ -195,3 +195,7 @@ Backend CI exercises real FastAPI routers, LangGraph orchestration, PostgreSQL m
 ## Quantum API integration (2026-12-21)
 
 Backend CI exercises authenticated real Quantum API routes, local Qiskit/Aer simulation, Bell measurement, QAOA and VQE against classical references, synthetic portfolio and QML, teleportation fidelity and depolarizing noise. It also executes the actual quantum LangGraph ToolNode with a deterministic provider-transport fixture, checking final response, invalid response and simulated timeout contracts. A synthetic account and disposable database/Redis are used. No QPU, provider API call, live market data or quantum advantage is claimed. JSON evidence is uploaded. Hardware and production validation remain separate.
+
+## Monitoring delivery integration (2026-12-21)
+
+Docker validation CI adds a real isolated Prometheus → Alertmanager → HTTP fixture delivery drill using the unchanged BackendDown rule and its 1-minute hold. It exercises authenticated scrape, synthetic HTTP 503 outage, firing delivery, recovery and resolved delivery, with JSON timing evidence. CPU, RAM and P95 thresholds receive additional synthetic promtool coverage. The temporary configuration accelerates scrape/evaluation/grouping only, not the rule's hold. No ports, production volumes, credentials, or external receiver are used; the deployed monitoring configuration is unchanged. Actual external alert delivery and production threshold calibration remain open.

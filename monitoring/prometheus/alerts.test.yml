@@ -58,3 +58,39 @@ tests:
       - eval_time: 10m
         alertname: HighHTTPErrorRate
         exp_alerts: []
+
+  - name: sustained CPU memory and latency exceed their existing thresholds
+    interval: 1m
+    input_series:
+      - series: 'process_cpu_seconds_total{job="ai-engineering-cloud",instance="backend:8000"}'
+        values: '0+60x10'
+      - series: 'process_resident_memory_bytes{job="ai-engineering-cloud",instance="backend:8000"}'
+        values: '600000000+0x10'
+      - series: 'ai_cloud_http_request_duration_seconds_bucket{job="ai-engineering-cloud",le="0.5"}'
+        values: '0+50x10'
+      - series: 'ai_cloud_http_request_duration_seconds_bucket{job="ai-engineering-cloud",le="1"}'
+        values: '0+70x10'
+      - series: 'ai_cloud_http_request_duration_seconds_bucket{job="ai-engineering-cloud",le="2"}'
+        values: '0+100x10'
+      - series: 'ai_cloud_http_request_duration_seconds_bucket{job="ai-engineering-cloud",le="+Inf"}'
+        values: '0+100x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HighCPU
+        exp_alerts:
+          - exp_labels:
+              job: ai-engineering-cloud
+              instance: backend:8000
+              severity: warning
+      - eval_time: 10m
+        alertname: HighRAM
+        exp_alerts:
+          - exp_labels:
+              job: ai-engineering-cloud
+              instance: backend:8000
+              severity: warning
+      - eval_time: 10m
+        alertname: HighP95Latency
+        exp_alerts:
+          - exp_labels:
+              severity: warning
