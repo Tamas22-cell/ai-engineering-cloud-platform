@@ -31,10 +31,18 @@ async def exercise():
     checks = {}
     plans, specialist_prompts = [], []
     supervisor_calls = 0
+    concurrent_plans = {}
+    both_planning = asyncio.Event()
 
     async def workflow_llm(prompt, **kwargs):
         if prompt.startswith("You are a senior AI engineering planner."):
             plans.append(prompt)
+            task = prompt.rsplit("Current task:\n",1)[-1]
+            if task in {"ci-concurrent-alpha","ci-concurrent-beta"}:
+                concurrent_plans[task] = prompt
+                if len(concurrent_plans)==2:
+                    both_planning.set()
+                await asyncio.wait_for(both_planning.wait(),timeout=8)
             if "ci-provider-failure" in prompt:
                 raise RuntimeError("private synthetic provider diagnostic")
             if "ci-provider-timeout" in prompt:
@@ -102,6 +110,24 @@ async def exercise():
                 assert sorted(r["status"] for r in runs_a) == ["failed","success","success","timeout"]
                 assert [r["task"] for r in runs_b] == ["ci-other-owner"]
                 checks["workflow_failure_timeout_and_persisted_history"] = True
+
+                # Existing owner-specific histories, same UUID, overlapping
+                # graph invocations. Separate IPs avoid the prior rate window.
+                assert workflow.planner_executor_reviewer.checkpointer is None
+                async with client_for(ua) as ca, client_for(ub) as cb:
+                    ra, rb = await asyncio.gather(
+                        expect(ca,"POST","/agents/workflow",200,json={"task":"ci-concurrent-alpha","thread_id":thread}),
+                        expect(cb,"POST","/agents/workflow",200,json={"task":"ci-concurrent-beta","thread_id":thread}),
+                    )
+                assert ra["thread_id"] == rb["thread_id"] == thread
+                assert both_planning.is_set()
+                assert "ci-private-owner-alpha" in concurrent_plans["ci-concurrent-alpha"]
+                assert "ci-other-owner" not in concurrent_plans["ci-concurrent-alpha"]
+                assert "ci-other-owner" in concurrent_plans["ci-concurrent-beta"]
+                assert "ci-private-owner-alpha" not in concurrent_plans["ci-concurrent-beta"]
+                assert [h["content"] for h in await load_history(ua,thread) if h["role"]=="user"] == ["ci-private-owner-alpha","ci-owner-followup","ci-concurrent-alpha"]
+                assert [h["content"] for h in await load_history(ub,thread) if h["role"]=="user"] == ["ci-other-owner","ci-concurrent-beta"]
+                checks["concurrent_same_uuid_cross_owner_isolation"] = True
 
                 # Register two versions for a specialist; activate version 2.
                 name = "research_agent"
