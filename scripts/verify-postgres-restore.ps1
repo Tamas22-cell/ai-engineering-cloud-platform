@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)]
-    [string]$BackupPath
+    [string]$BackupPath,
+    [switch]$PassThru
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -25,22 +26,26 @@ function Invoke-DockerChecked {
 }
 Push-Location $root
 try {
-    Invoke-DockerChecked compose cp $archive.FullName "postgres:$remote"
+    Invoke-DockerChecked compose cp $archive.FullName "postgres:$remote" | Out-Null
     Invoke-DockerChecked compose exec -T postgres pg_restore --list $remote | Out-Null
-    Invoke-DockerChecked compose exec -T postgres createdb -U postgres $db
+    Invoke-DockerChecked compose exec -T postgres createdb -U postgres $db | Out-Null
     $created = $true
-    Invoke-DockerChecked compose exec -T postgres pg_restore --exit-on-error --no-owner --no-acl -U postgres -d $db $remote
+    Invoke-DockerChecked compose exec -T postgres pg_restore --exit-on-error --no-owner --no-acl -U postgres -d $db $remote | Out-Null
     $result = Invoke-DockerChecked compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d $db -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE';"
     $count = 0
     if (-not [int]::TryParse(($result -join '').Trim(), [ref]$count) -or $count -lt 1) {
         throw 'Restore verification returned no public tables.'
     }
     $watch.Stop()
-    Write-Output "RESTORE VERIFIED: $count public tables; elapsed $($watch.Elapsed.TotalSeconds.ToString('F2')) seconds."
+    if ($PassThru) {
+        [pscustomobject]@{ public_tables = $count; elapsed_seconds = [Math]::Round($watch.Elapsed.TotalSeconds, 3) }
+    } else {
+        Write-Output "RESTORE VERIFIED: $count public tables; elapsed $($watch.Elapsed.TotalSeconds.ToString('F2')) seconds."
+    }
 } finally {
     try {
         if ($created -and $db -match '^aiplatform_verify_[a-f0-9]{32}$') {
-            Invoke-DockerChecked compose exec -T postgres dropdb -U postgres $db
+            Invoke-DockerChecked compose exec -T postgres dropdb -U postgres $db | Out-Null
         }
     } finally {
         try {
