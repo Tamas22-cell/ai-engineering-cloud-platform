@@ -65,7 +65,7 @@ async function go(page,label,mobile=false) {
   if (mobile) await page.getByRole('button',{name:'Show dashboards · 20',exact:true}).click();
   const nav = page.getByRole('navigation',{name:'Workspace dashboards'});
   // Match the trailing label, allowing the existing decorative emoji.
-  const button = nav.getByRole('button').filter({hasText: new RegExp(label + '
+  const button = page.locator('#workspace-navigation button').filter({hasText: new RegExp(label + '$')});
   await button.click();
   await page.locator('header h1').filter({hasText:new RegExp('^'+label+'$')}).waitFor();
   assert.equal(await button.getAttribute('aria-current'),'page');
