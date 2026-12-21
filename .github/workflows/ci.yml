@@ -146,12 +146,23 @@ jobs:
       - run: python -m alembic upgrade head
       - name: Run backend tests with JUnit report
         run: PYTHONPATH=backend python -m pytest -q --junitxml=pytest-results.xml
+      - name: Exercise disposable PostgreSQL and Redis outage recovery
+        timeout-minutes: 5
+        env:
+          PYTHONPATH: backend
+          REDIS_URL: redis://localhost:6379/0
+          CI_DEPENDENCY_DRILL: disposable-services-only
+          CI_POSTGRES_ID: ${{ job.services.postgres.id }}
+          CI_REDIS_ID: ${{ job.services.redis.id }}
+        run: python scripts/test-ci-dependency-recovery.py
       - name: Upload backend test report
         if: always()
         uses: actions/upload-artifact@v5
         with:
           name: backend-pytest-results
-          path: pytest-results.xml
+          path: |
+            pytest-results.xml
+            dependency-recovery-results.json
           if-no-files-found: warn
 
 
