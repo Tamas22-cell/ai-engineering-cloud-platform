@@ -1,5 +1,6 @@
 ﻿import http from 'k6/http';
 import { check, sleep } from 'k6';
+import { healthMatches } from './health-contracts.mjs';
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8000';
 
@@ -20,6 +21,9 @@ export const options = {
             'p(99)<3000',
         ],
         checks: ['rate>0.95'],
+        'checks{probe:live}': ['rate>0.95'],
+        'checks{probe:ready}': ['rate>0.95'],
+        'checks{probe:redis}': ['rate>0.95'],
     },
 
     summaryTrendStats: [
@@ -35,10 +39,12 @@ export default function () {
         ['GET', `${BASE_URL}/health/integrations`],
     ]);
 
-    for (const response of responses) {
-        check(response, {
-            'status 200': r => r.status === 200,
-        });
+    const probes = ['live', 'ready', 'redis'];
+    for (let i = 0; i < probes.length; i++) {
+        const probe = probes[i];
+        check(responses[i], {
+            [`${probe} healthy`]: r => healthMatches(r, probe),
+        }, { probe });
     }
 
     sleep(1);

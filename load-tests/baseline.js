@@ -1,5 +1,6 @@
 ﻿import http from 'k6/http';
 import { check, sleep } from 'k6';
+import { healthMatches } from './health-contracts.mjs';
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8000';
 
@@ -18,6 +19,8 @@ export const options = {
             'p(99)<1000',
         ],
         checks: ['rate>0.99'],
+        'checks{probe:live}': ['rate>0.99'],
+        'checks{probe:ready}': ['rate>0.99'],
     },
 
     summaryTrendStats: [
@@ -33,8 +36,8 @@ export default function () {
     );
 
     check(live, {
-        'liveness OK': r => r.status === 200,
-    });
+        'liveness OK': r => healthMatches(r, 'live'),
+    }, { probe: 'live' });
 
     const ready = http.get(
         `${BASE_URL}/health/ready`,
@@ -42,8 +45,8 @@ export default function () {
     );
 
     check(ready, {
-        'readiness OK': r => r.status === 200,
-    });
+        'readiness OK': r => healthMatches(r, 'ready'),
+    }, { probe: 'ready' });
 
     sleep(1);
 }
