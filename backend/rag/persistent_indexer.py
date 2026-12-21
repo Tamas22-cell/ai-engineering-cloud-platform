@@ -7,6 +7,11 @@ from rag.embedding_service import EmbeddingService
 from rag.text_splitter import split_document_pages
 from rag.document_repository import get_user_document
 
+MAX_PAGES = 500
+MAX_EXTRACTED_CHARS = 500_000
+MAX_CHUNKS = 1000
+EMBEDDING_BATCH_SIZE = 32
+
 
 async def index_stored_pdf(
     db,
@@ -25,10 +30,16 @@ async def index_stored_pdf(
 
     reader = PdfReader(io.BytesIO(document.file_data))
 
+    if len(reader.pages) > MAX_PAGES:
+        raise ValueError("PDF exceeds indexing page limit")
     pages = []
+    total_chars = 0
 
     for number, page in enumerate(reader.pages, start=1):
         text = (page.extract_text() or "").strip()
+        total_chars += len(text)
+        if total_chars > MAX_EXTRACTED_CHARS:
+            raise ValueError("PDF exceeds extracted text limit")
 
         if text:
             pages.append({
@@ -41,6 +52,8 @@ async def index_stored_pdf(
 
     if not chunks:
         raise ValueError("PDF contains no extractable text")
+    if len(chunks) > MAX_CHUNKS:
+        raise ValueError("PDF exceeds indexing chunk limit")
 
     service = (
         embedding_service
@@ -48,9 +61,13 @@ async def index_stored_pdf(
         else EmbeddingService()
     )
 
-    embeddings = await service.embed_texts(
-        [chunk["text"] for chunk in chunks]
-    )
+    embeddings = []
+    for offset in range(0, len(chunks), EMBEDDING_BATCH_SIZE):
+        batch = chunks[offset:offset + EMBEDDING_BATCH_SIZE]
+        vectors = await service.embed_texts([chunk["text"] for chunk in batch])
+        if not isinstance(vectors, list) or len(vectors) != len(batch):
+            raise ValueError("Invalid embedding batch size")
+        embeddings.extend(vectors)
 
     return await save_document_chunks(
         db=db,

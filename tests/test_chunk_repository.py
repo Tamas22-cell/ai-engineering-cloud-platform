@@ -87,3 +87,33 @@ async def test_save_rolls_back_on_error():
         )
 
     db.rollback.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("chunks, embeddings", [
+    ([], []),
+    ([{"page":1,"chunk":1,"text":" "}], [[1.0]]),
+    ([{"page":True,"chunk":1,"text":"x"}], [[1.0]]),
+    ([{"page":1,"chunk":1,"text":"x"}]*2, [[1.0],[1.0]]),
+    ([{"page":1,"chunk":1,"text":"x"}], [[float("nan")]]),
+    ([{"page":1,"chunk":1,"text":"x"}], [[0.0]]),
+    ([{"page":1,"chunk":1,"text":"x"}], [[True]]),
+    ([{"page":1,"chunk":1,"text":"x"}], [[1e100]]),
+    ([{"page":1,"chunk":1,"text":"x"},{"page":1,"chunk":2,"text":"y"}], [[1.0],[1.0,2.0]]),
+])
+async def test_invalid_replacement_never_touches_existing_chunks(chunks, embeddings):
+    db = mock_db_with_owner()
+    with pytest.raises(ValueError):
+        await save_document_chunks(db, "user-A", "doc-1", chunks, embeddings)
+    db.execute.assert_not_awaited()
+    db.add.assert_not_called()
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_replacement_acquires_owner_scoped_document_lock():
+    db = mock_db_with_owner()
+    await save_document_chunks(db, "user-A", "doc-1", [{"page":1,"chunk":1,"text":"x"}], [[1.0]])
+    statement = db.execute.await_args_list[0].args[0]
+    assert "FOR UPDATE" in str(statement)
+    assert "user-A" in statement.compile().params.values()

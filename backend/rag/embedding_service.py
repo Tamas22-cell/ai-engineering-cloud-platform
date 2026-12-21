@@ -1,12 +1,10 @@
-﻿import math
-
-import httpx
+﻿import httpx
 from openai import AsyncOpenAI
 
 from core.config import settings
 
 
-PGVECTOR_DIMENSIONS = 1536
+from rag.vector_validation import PGVECTOR_DIMENSIONS, validate_vector
 
 
 class EmbeddingService:
@@ -38,13 +36,7 @@ class EmbeddingService:
 
             normalized = []
             for vector in vectors:
-                if not isinstance(vector, list) or not vector:
-                    raise ValueError("Invalid Ollama embedding")
-                if len(vector) > PGVECTOR_DIMENSIONS:
-                    raise ValueError("Ollama embedding exceeds pgvector dimensions")
-                numeric = [float(value) for value in vector]
-                if not all(math.isfinite(value) for value in numeric):
-                    raise ValueError("Ollama embedding contains invalid numbers")
+                numeric = validate_vector(vector, len(vectors[0]) if isinstance(vectors[0], list) else None)
                 # Keep compatibility with the existing vector(1536) column.
                 # Zero-padding preserves cosine similarity for equal-sized vectors.
                 normalized.append(numeric + [0.0] * (PGVECTOR_DIMENSIONS - len(numeric)))
@@ -64,10 +56,10 @@ class EmbeddingService:
         if len(response.data) != len(texts):
             raise ValueError("Unexpected number of embeddings returned")
 
-        vectors = [
-            item.embedding
+        indices = [item.index for item in response.data]
+        if any(type(index) is not int for index in indices) or sorted(indices) != list(range(len(texts))):
+            raise ValueError("Invalid embedding response indices")
+        return [
+            validate_vector(item.embedding, PGVECTOR_DIMENSIONS)
             for item in sorted(response.data, key=lambda item: item.index)
         ]
-        if any(len(vector) != PGVECTOR_DIMENSIONS for vector in vectors):
-            raise ValueError("Unexpected embedding dimensions")
-        return vectors

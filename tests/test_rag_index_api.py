@@ -85,3 +85,11 @@ def test_index_document_requires_authentication():
         response = client.post("/rag/index/doc-1")
 
     assert response.status_code == 401
+
+
+def test_index_does_not_echo_provider_value_error(client):
+    test_client, indexer = client
+    indexer.side_effect = ValueError("private-provider-fixture")
+    response = test_client.post("/rag/index/doc-1")
+    assert response.status_code == 422
+    assert response.json() == {"detail":"Invalid PDF or embedding data"}
