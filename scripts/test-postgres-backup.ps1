@@ -5,7 +5,8 @@ $ErrorActionPreference = 'Stop'
 $id = [Guid]::NewGuid().ToString('N')
 $project = "backup-ci-$id"
 $work = Join-Path ([IO.Path]::GetTempPath()) $project
-$composeFile = Join-Path $work 'compose.yml'
+$composeFile = Join-Path $work 'docker-compose.yml'
+$backupDir = Join-Path ([IO.Path]::GetTempPath()) "$project-archives"
 $oldFile = $env:COMPOSE_FILE
 $oldProject = $env:COMPOSE_PROJECT_NAME
 $oldEnvFiles = $env:COMPOSE_ENV_FILES
@@ -26,6 +27,7 @@ try {
     New-Item -ItemType Directory -Path (Join-Path $work 'scripts') -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'backup-postgres.ps1') -Destination (Join-Path $work 'scripts')
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'verify-postgres-restore.ps1') -Destination (Join-Path $work 'scripts')
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'run-local-backup.ps1') -Destination (Join-Path $work 'scripts')
     @'
 services:
   postgres:
@@ -47,10 +49,31 @@ services:
     try {
         Invoke-TestDocker compose up -d --wait --wait-timeout 90
         Invoke-TestDocker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d aiplatform -c "CREATE EXTENSION vector; CREATE TABLE backup_probe (id integer PRIMARY KEY, label text NOT NULL, embedding vector(3)); INSERT INTO backup_probe VALUES (1, 'restore-fixture', '[1,2,3]');"
-        & (Join-Path $work 'scripts/backup-postgres.ps1')
-        $archives = @(Get-ChildItem -LiteralPath (Join-Path $work 'backups') -Filter '*.dump' -File)
+        $runner = Join-Path $work 'scripts/run-local-backup.ps1'
+        $refused = $false
+        try { & $runner } catch {
+            if ($_.Exception.Message -notmatch 'Refusing backup') { throw }
+            $refused = $true
+        }
+        if (-not $refused) { throw 'Missing backup opt-in guard.' }
+        & $runner -ConfirmLocalBackup -BackupDirectory $backupDir -ComposeProject $project -VerifyRestore
+        $report = Get-Content -LiteralPath (Join-Path $backupDir 'backup-status.json') -Raw | ConvertFrom-Json
+        if ($report.status -ne 'completed' -or $report.restore_status -ne 'verified' -or $report.public_tables -lt 1 -or $report.production_rpo_rto_verified -ne $false) {
+            throw 'Invalid backup status evidence.'
+        }
+        $archives = @(Get-ChildItem -LiteralPath $backupDir -Filter '*.dump' -File)
         if ($archives.Count -ne 1 -or $archives[0].Length -le 0) { throw 'Expected one nonempty archive.' }
         $archive = $archives[0]
+        if ($report.archive -ne $archive.Name -or $report.bytes -ne $archive.Length) { throw 'Archive evidence mismatch.' }
+        $lock = [IO.File]::Open((Join-Path $backupDir '.backup.lock'), 'Open', 'ReadWrite', 'None')
+        try {
+            $locked = $false
+            try { & $runner -ConfirmLocalBackup -BackupDirectory $backupDir -ComposeProject $project } catch {
+                if ($_.Exception.Message -notmatch 'lock unavailable') { throw }
+                $locked = $true
+            }
+            if (-not $locked) { throw 'Parallel backup was not blocked.' }
+        } finally { $lock.Dispose() }
         $sidecar = "$($archive.FullName).sha256"
         $recorded = ((Get-Content -LiteralPath $sidecar -Raw).Trim() -split '\s+')[0]
         if ((Get-FileHash -LiteralPath $archive.FullName -Algorithm SHA256).Hash -ne $recorded) {
@@ -82,7 +105,7 @@ services:
         if (-not $rejected) { throw 'Tampered archive was not rejected.' }
         $left = Invoke-TestDocker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -Atc "SELECT count(*) FROM pg_database WHERE datname LIKE 'aiplatform_verify_%';"
         if (($left -join '').Trim() -ne '0') { throw 'Temporary restore database was not removed.' }
-        if (@(Get-ChildItem -LiteralPath (Join-Path $work 'backups') -Filter '*.partial').Count -ne 0) {
+        if (@(Get-ChildItem -LiteralPath $backupDir -Filter '*.partial').Count -ne 0) {
             throw 'Partial backup files remain.'
         }
         Write-Output 'BACKUP CI VERIFIED: checksum, isolated restore, fixture row/vector integrity, tamper rejection and cleanup.'
@@ -98,6 +121,9 @@ services:
         $env:COMPOSE_FILE = $oldFile
         $env:COMPOSE_PROJECT_NAME = $oldProject
         $env:COMPOSE_ENV_FILES = $oldEnvFiles
+        if (Test-Path -LiteralPath $backupDir) {
+            Remove-Item -LiteralPath $backupDir -Recurse -Force
+        }
         if (Test-Path -LiteralPath $work) {
             Remove-Item -LiteralPath $work -Recurse -Force
         }

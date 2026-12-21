@@ -131,3 +131,15 @@ These drills establish local restore execution, not full row-level integrity, of
 CI runs `scripts/test-postgres-backup.ps1` using PowerShell 7 and an ephemeral pgvector PostgreSQL Compose project, with no published ports or hosted database credentials. It invokes the existing backup and recovery scripts against a synthetic fixture, checks SHA-256, verifies a restored row and vector independently, rejects a tampered archive, and checks temporary database and partial-file cleanup. The disposable container and fixture files are removed. No backup archives are uploaded to GitHub.
 
 This test is not a production backup schedule, full application recovery drill or proof of production RPO/RTO. The outstanding tasks above remain open. Local backups may contain sensitive data: do not sync unencrypted database dumps to a cloud folder or commit them to version control.
+
+## 12. Opt-in local backup job (2026-12-21)
+
+`scripts/run-local-backup.ps1` is an explicit, scheduler-compatible PowerShell 7 entry point for the local Compose database. It requires a local Docker socket, running PostgreSQL service, explicit opt-in and an absolute backup directory outside the repository and known OneDrive folders. Choose a trusted, access-restricted encrypted local volume that is not synchronized or remotely mounted; the script cannot independently certify encryption or all possible mount/sync configurations. A per-directory exclusive lock prevents overlapping jobs using that directory. The job writes atomic JSON status evidence including checksum, archive size, timestamps and optional isolated restore duration. Thirty-day retention candidates are counted but never deleted automatically. Neither scheduling nor off-site storage is enabled automatically.
+
+Example (choose an existing secure local drive and the actual Compose project):
+
+```powershell
+pwsh -NoProfile -File ./scripts/run-local-backup.ps1 -ConfirmLocalBackup -BackupDirectory D:\\SecureBackups\\AIPlatform -ComposeProject ai-engineering-cloud-platform -VerifyRestore
+```
+
+For scheduling, use Windows Task Scheduler with the same absolute script path and arguments, under the intended Docker-enabled account, after a successful manual run; use daily execution without `-VerifyRestore` and separate periodic isolated drills. Configure task failure notification, a maximum runtime and missed-run recovery explicitly. Inspect backup-status.json and archive freshness; the report records local activity, not production RPO/RTO. A failed or killed process can leave stale status or temporary files; monitoring must check timestamps and task exit codes. A directory lock coordinates only jobs sharing that directory, not arbitrary manual backup commands. CI exercises this path with synthetic data and checks opt-in, lock refusal, restore evidence and fixture integrity. No archives are uploaded to GitHub. Hosted backup, encrypted off-site storage, retention policy enforcement and production recovery remain outstanding.
