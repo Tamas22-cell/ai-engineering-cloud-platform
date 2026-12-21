@@ -11,4 +11,9 @@ async def main():
     print("TOOLS:", [m.name for m in result["messages"] if m.type == "tool"])
     print("RESULT:", result["messages"][-1].content)
 
-asyncio.run(main())
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description="Manual live agent smoke test; may call external services")
+    parser.add_argument("--confirm-live", action="store_true", required=True)
+    parser.parse_args()
+    asyncio.run(main())
