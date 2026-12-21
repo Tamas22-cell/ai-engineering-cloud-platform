@@ -191,6 +191,15 @@ jobs:
           CI_POSTGRES_ID: ${{ job.services.postgres.id }}
           CI_REDIS_ID: ${{ job.services.redis.id }}
         run: python scripts/test-ci-api-security.py
+      - name: Exercise real pgvector retrieval and transactional index replacement
+        timeout-minutes: 5
+        env:
+          PYTHONPATH: backend
+          REDIS_URL: redis://localhost:6379/0
+          CI_DEPENDENCY_DRILL: disposable-services-only
+          CI_POSTGRES_ID: ${{ job.services.postgres.id }}
+          CI_REDIS_ID: ${{ job.services.redis.id }}
+        run: python scripts/test-ci-pgvector.py
       - name: Upload backend test report
         if: always()
         uses: actions/upload-artifact@v5
@@ -200,6 +209,7 @@ jobs:
             pytest-results.xml
             dependency-recovery-results.json
             api-security-integration-results.json
+            pgvector-integration-results.json
           if-no-files-found: warn
 
 
