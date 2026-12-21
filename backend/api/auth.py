@@ -5,11 +5,11 @@ from core.audit import save_audit_event
 from core.audit import record_audit_event
 from core.dependencies import get_current_user
 from core.sessions import consume_refresh_token
-from core.sessions import is_refresh_token_active, revoke_refresh_token
+from core.sessions import revoke_refresh_token
 from schemas.auth import RefreshTokenRequest
 from jwt.exceptions import InvalidTokenError as JWTError
 from core.sessions import save_refresh_token
-from core.security import create_refresh_token
+from core.security import create_refresh_token, decode_auth_token
 from core.rate_limit import rate_limit
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
@@ -82,9 +82,7 @@ async def login(data: UserLogin, db: AsyncSession = Depends(get_db)):
         refresh_token=refresh_token,
     )
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-import jwt
 from jwt.exceptions import InvalidTokenError as JWTError
-from core.config import settings
 
 bearer_scheme = HTTPBearer()
 
@@ -102,19 +100,8 @@ async def refresh_access_token(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        payload = jwt.decode(
-            data.refresh_token,
-            settings.secret_key,
-            algorithms=[settings.algorithm],
-            options={"require": ["exp", "sub", "type", "jti"]},
-        )
-        if payload.get("type") != "refresh":
-            raise JWTError("Invalid token type")
-
-        user_id = payload.get("sub")
-        jti = payload.get("jti")
-        if not user_id or not jti:
-            raise JWTError("Missing token claims")
+        payload = decode_auth_token(data.refresh_token, "refresh")
+        user_id = payload["sub"]
     except JWTError:
         raise HTTPException(status_code=401, detail="Invalid refresh token")
 
@@ -127,8 +114,7 @@ async def refresh_access_token(
     if user is None or not user.is_active:
         raise HTTPException(status_code=401, detail="Account unavailable")
 
-    await revoke_refresh_token(jti)
-
+    # The old token was atomically consumed above; no second deletion needed.
     new_refresh = create_refresh_token(user.id)
     await save_refresh_token(new_refresh)
     await save_audit_event(
@@ -148,18 +134,8 @@ async def logout(
     user: User = Depends(get_current_user),
 ):
     try:
-        payload = jwt.decode(
-            data.refresh_token,
-            settings.secret_key,
-            algorithms=[settings.algorithm],
-            options={"require": ["exp", "sub", "type", "jti"]},
-        )
-
-        if (
-            payload.get("type") != "refresh"
-            or not payload.get("jti")
-            or payload.get("sub") != str(user.id)
-        ):
+        payload = decode_auth_token(data.refresh_token, "refresh")
+        if payload["sub"] != str(user.id):
             raise JWTError("Invalid refresh token")
 
     except JWTError:
