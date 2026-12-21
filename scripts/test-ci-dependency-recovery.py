@@ -65,6 +65,7 @@ async def run_drill(services):
     from prometheus_client.parser import text_string_to_metric_families
     from unittest.mock import patch
     from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
 
     if settings.database_url != EXPECTED_DB or settings.redis_url != EXPECTED_REDIS:
         raise RuntimeError("Effective application settings do not match disposable services")
@@ -132,6 +133,30 @@ async def run_drill(services):
                 assert after["ai_cloud_db_pool_checked_out"] == 0
                 assert after["ai_cloud_db_pool_idle"] >= 1
                 assert after["ai_cloud_db_pool_overflow"] == 0
+                # A genuine cursor error, restricted to the disposable service.
+                # Roll back by exiting the connection context, then verify both
+                # outcome counts and a successful recovery query.
+                async def outcome_counts():
+                    response = await asyncio.wait_for(client.get("/metrics",headers={"Authorization":"Bearer ci-pool-fixture"}),timeout=12)
+                    assert response.status_code == 200
+                    return {s.labels["outcome"]:s.value
+                            for family in text_string_to_metric_families(response.text)
+                            for s in family.samples
+                            if s.name == "ai_cloud_db_query_duration_seconds_count"}
+                counts_before = await outcome_counts()
+                try:
+                    async with engine.connect() as connection:
+                        await connection.execute(text("SELECT 1/0"))
+                except DBAPIError:
+                    pass
+                else:
+                    raise AssertionError("Expected disposable division-by-zero error")
+                async with engine.connect() as connection:
+                    assert (await connection.execute(text("SELECT 1"))).scalar_one() == 1
+                counts_after = await outcome_counts()
+                assert counts_after["error"] == counts_before["error"] + 1
+                assert counts_after["success"] == counts_before["success"] + 1
+                evidence["checks"]["database_query_outcomes_and_recovery"] = True
             evidence["checks"]["authenticated_pool_metrics_real_checkout"] = True
 
             await stop("postgres")

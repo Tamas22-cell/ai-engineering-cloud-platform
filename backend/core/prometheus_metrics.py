@@ -1,6 +1,8 @@
 ﻿from prometheus_client import Counter, Gauge, Histogram
 from core.config import settings
 from core.database import engine
+from sqlalchemy import event
+from time import perf_counter
 
 # Read process-local pool counters at scrape time without checking out
 # a connection, issuing SQL, or exposing database connection details.
@@ -21,6 +23,42 @@ DB_POOL_IDLE.set_function(lambda: engine.pool.checkedin())
 # SQLAlchemy reports negative overflow while the base pool is still filling.
 DB_POOL_OVERFLOW.set_function(lambda: max(0, engine.pool.overflow()))
 DB_POOL_CAPACITY.set_function(lambda: engine.pool.size() + settings.database_max_overflow)
+
+
+# Cursor execution timing only; excludes pool acquisition and ORM processing.
+# Fixed outcome labels, never SQL statements, parameters, user IDs or DSNs.
+DB_QUERY_DURATION = Histogram(
+    "ai_cloud_db_query_duration_seconds",
+    "Database cursor execution duration in seconds",
+    ["outcome"],
+    buckets=(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60),
+)
+DB_QUERY_DURATION.labels("success")
+DB_QUERY_DURATION.labels("error")
+
+
+def _finish_query(context, outcome):
+    if context is None:
+        return
+    started = getattr(context, "_ai_cloud_query_started", None)
+    if started is not None:
+        context._ai_cloud_query_started = None
+        DB_QUERY_DURATION.labels(outcome).observe(max(0, perf_counter() - started))
+
+
+@event.listens_for(engine.sync_engine, "before_cursor_execute")
+def _start_query(conn, cursor, statement, parameters, context, executemany):
+    context._ai_cloud_query_started = perf_counter()
+
+
+@event.listens_for(engine.sync_engine, "after_cursor_execute")
+def _successful_query(conn, cursor, statement, parameters, context, executemany):
+    _finish_query(context, "success")
+
+
+@event.listens_for(engine.sync_engine, "handle_error")
+def _failed_query(exception_context):
+    _finish_query(exception_context.execution_context, "error")
 
 
 HTTP_REQUESTS = Counter(

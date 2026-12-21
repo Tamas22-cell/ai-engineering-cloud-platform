@@ -80,3 +80,36 @@ def test_pool_metrics_read_current_counters_without_connection(monkeypatch):
     assert samples["ai_cloud_db_pool_overflow"]==3
     assert samples["ai_cloud_db_pool_checked_out"]==8
     fake.connect.assert_not_called()
+
+
+def test_query_timing_records_one_outcome_per_execution_context():
+    from types import SimpleNamespace
+    from core import prometheus_metrics as metrics
+    success = metrics.DB_QUERY_DURATION.labels("success")
+    error = metrics.DB_QUERY_DURATION.labels("error")
+    sb, eb = success._sum.get(), error._sum.get()
+    context = SimpleNamespace()
+    metrics._start_query(None,None,"private SQL",{"private":"value"},context,False)
+    metrics._successful_query(None,None,None,None,context,False)
+    metrics._failed_query(SimpleNamespace(execution_context=context))
+    assert success._sum.get() >= sb
+    assert error._sum.get() == eb
+    metrics._start_query(None,None,None,None,context,False)
+    metrics._failed_query(SimpleNamespace(execution_context=context))
+    assert error._sum.get() >= eb
+    assert context._ai_cloud_query_started is None
+    metrics._failed_query(SimpleNamespace(execution_context=None))
+
+
+def test_query_timing_does_not_expose_sql_or_parameters(monkeypatch):
+    from core import prometheus_metrics as metrics
+    from types import SimpleNamespace
+    context = SimpleNamespace()
+    metrics._start_query(None,None,"private-query-marker",{"password":"private-param-marker"},context,False)
+    metrics._successful_query(None,None,None,None,context,False)
+    monkeypatch.setenv("PROMETHEUS_TOKEN","fixture-token")
+    result = client.get("/metrics",headers={"Authorization":"Bearer fixture-token"})
+    assert result.status_code==200
+    assert "ai_cloud_db_query_duration_seconds_count" in result.text
+    assert "private-query-marker" not in result.text
+    assert "private-param-marker" not in result.text

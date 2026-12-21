@@ -239,3 +239,7 @@ PostgreSQL pool size, overflow and acquisition timeout are validated settings: D
 ## PostgreSQL pool observability (2026-12-21)
 
 Authenticated Prometheus metrics expose checked-out, idle, nonnegative overflow and configured connection capacity, with two additional Grafana panels for connections and utilization. Collection performs no SQL or checkout and contains no credential/DSN labels. The disposable dependency drill checks before/during/after a genuine PostgreSQL checkout and denies unauthenticated scrape. Per-process snapshots are not atomic across all gauges, nor server-wide connection totals, and load-balanced workers can yield different snapshots. No new alert thresholds, production measurements or external service activation.
+
+## Database query observability (2026-12-21)
+
+SQLAlchemy cursor hooks record a Prometheus duration histogram with success/error labels only, and Grafana displays successful cursor P95 and outcome rates. Existing pool gauges remain. The disposable PostgreSQL drill verifies real cursor-error and success increments after rollback. Query text and parameters are not used in metric labels or observations. This measures cursor execution rather than full transaction/pool acquisition latency and does not count every connection failure. No database-specific threshold is activated before representative production measurements and operator review; no live performance claims.
