@@ -1,0 +1,57 @@
+name: Kubernetes Rollback Validation
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'k8s/**'
+      - 'scripts/test-ci-k8s-rollback.sh'
+      - '.github/workflows/kubernetes-rollback.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  kubernetes-rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Kubernetes tooling
+        run: |
+          set -euo pipefail
+
+          curl -fsSL --retry 3 \
+            https://kind.sigs.k8s.io/dl/v0.31.0/kind-linux-amd64 \
+            -o "$RUNNER_TEMP/kind"
+
+          curl -fsSL --retry 3 \
+            https://dl.k8s.io/release/v1.35.0/bin/linux/amd64/kubectl \
+            -o "$RUNNER_TEMP/kubectl"
+
+          curl -fsSL --retry 3 \
+            https://dl.k8s.io/release/v1.35.0/bin/linux/amd64/kubectl.sha256 \
+            -o "$RUNNER_TEMP/kubectl.sha256"
+
+          cd "$RUNNER_TEMP"
+          echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check
+          chmod +x kind kubectl
+
+      - name: Validate script syntax
+        run: bash -n scripts/test-ci-k8s-rollback.sh
+
+      - name: Exercise Kubernetes rollback
+        env:
+          CI_K8S_DRILL: disposable-kind-only
+        run: bash scripts/test-ci-k8s-rollback.sh
+
+      - name: Upload rollback evidence
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: k8s-rollback-results
+          path: k8s-rollback-results.json
+          if-no-files-found: warn
+          retention-days: 14
