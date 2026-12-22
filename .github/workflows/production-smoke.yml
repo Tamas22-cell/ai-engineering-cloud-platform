@@ -1,6 +1,13 @@
 name: Production smoke (read-only)
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/production-smoke.yml'
+      - 'load-tests/production-smoke.mjs'
+      - 'load-tests/health-contracts.mjs'
+      - 'frontend/tests/productionSmoke.test.mjs'
   schedule:
     - cron: '17 5 * * *'
 concurrency:
@@ -12,7 +19,7 @@ jobs:
   public-contracts:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@v5
         with:

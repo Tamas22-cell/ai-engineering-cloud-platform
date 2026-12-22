@@ -70,3 +70,56 @@ test('network errors and malformed JSON fail closed without leaking response dat
   assert.doesNotMatch(JSON.stringify(report), /private-error|private-response/);
   assert.equal(report.checks[3].passed, true);
 });
+
+test('cold liveness timeout and gateway response recover within budget, preserving failed attempts', async () => {
+  const calls = [], delays = [];
+  let liveCalls = 0;
+  const request = async (url, options) => {
+    calls.push({url, options});
+    if (url.endsWith('/health/live')) {
+      if (++liveCalls === 1) throw new DOMException('private timeout', 'TimeoutError');
+      if (liveCalls === 2) return new Response('private gateway', { status: 504 });
+      return fixtures[0]();
+    }
+    return fixtures[calls.filter(c => !c.url.endsWith('/health/live')).length]();
+  };
+  const report = await productionSmoke(request, async ms => { delays.push(ms); });
+  assert.equal(report.passed, true);
+  assert.equal(report.checks[0].recovered, true);
+  assert.deepEqual(report.checks[0].attempts.map(a => [a.status, a.reason]), [
+    [null, 'request_timeout'], [504, 'invalid_response'], [200, 'ok'],
+  ]);
+  assert.deepEqual(delays, [3000, 3000]);
+  assert.equal(calls.length, 6);
+  assert.doesNotMatch(JSON.stringify(report), /private timeout|private gateway/);
+});
+
+test('persistent cold timeout fails after exactly six attempts and still checks all other contracts', async () => {
+  const calls = [], delays = [];
+  const request = async (url) => {
+    calls.push(url);
+    if (url.endsWith('/health/live')) throw new DOMException('timeout', 'TimeoutError');
+    return fixtures[calls.length - 6]();
+  };
+  const report = await productionSmoke(request, async ms => { delays.push(ms); });
+  assert.equal(report.passed, false);
+  assert.equal(report.checks[0].attempts.length, 6);
+  assert.equal(report.checks[0].reason, 'request_timeout');
+  assert.equal(report.checks[0].recovered, false);
+  assert.equal(delays.length, 5);
+  assert.ok(report.checks.slice(1).every(c => c.passed && c.attempts.length === 1));
+  assert.equal(calls.length, 9);
+});
+
+test('explicit unhealthy liveness and dependency or authorization failures never retry', async () => {
+  const calls = [];
+  const report = await productionSmoke(fixtureRequest({
+    0: () => response({ status: 'unhealthy' }, 503),
+    1: () => { throw new DOMException('timeout', 'TimeoutError'); },
+    2: () => new Response('gateway failure', { status: 504 }),
+    3: () => response({ calls: 10 }),
+  }, calls), async () => { assert.fail('must not sleep'); });
+  assert.equal(report.passed, false);
+  assert.equal(calls.length, 4);
+  assert.ok(report.checks.every(c => !c.passed && c.attempts.length === 1));
+});
