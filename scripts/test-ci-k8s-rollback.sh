@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Safety guard: isolated GitHub-hosted CI only.
+# Safety guard
 if [[ "${GITHUB_ACTIONS:-}" != true ||
       "${CI_K8S_DRILL:-}" != disposable-kind-only ||
       "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
@@ -30,7 +30,8 @@ export KIND_EXPERIMENTAL_PROVIDER=docker
 
 k() {
     "$kubectl" --kubeconfig "$KUBECONFIG" \
-        --context "kind-$cluster" "$@"
+        --context "kind-$cluster" \
+        --request-timeout=150s "$@"
 }
 
 cleanup() {
@@ -49,7 +50,7 @@ trap 'exit 143' TERM
     --image kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f \
     --wait 120s
 
-# Deploy a healthy version with readiness probe.
+# Deploy healthy application
 k apply -f - <<'YAML'
 apiVersion: apps/v1
 kind: Deployment
@@ -66,6 +67,7 @@ spec:
     metadata:
       labels:
         app: rollback-test
+        version: v1
     spec:
       containers:
         - name: app
@@ -85,9 +87,9 @@ revision="$(k get deployment rollback-test \
 
 echo "Healthy revision: $revision"
 
-# Introduce a deterministic readiness failure.
+# Inject deterministic deployment failure
 k patch deployment rollback-test --type=strategic \
-    -p '{"spec":{"template":{"spec":{"containers":[{"name":"app","args":["sleep 3600"]}]}}}}'
+    -p '{"spec":{"template":{"metadata":{"labels":{"version":"v2"}},"spec":{"containers":[{"name":"app","args":["sleep 3600"]}]}}}}'
 
 if k rollout status deployment/rollback-test --timeout=90s; then
     echo "ERROR: Broken deployment unexpectedly succeeded"
@@ -102,23 +104,64 @@ if [[ "$reason" != ProgressDeadlineExceeded ]]; then
     exit 1
 fi
 
+echo "FAILED DEPLOYMENT: VERIFIED"
+
 start="$(date +%s)"
 
-# Restore the previously verified revision.
+# Restore previous healthy revision
 k rollout undo deployment/rollback-test \
     --to-revision="$revision"
 
 k rollout status deployment/rollback-test --timeout=120s
 
-k wait --for=condition=Ready pod \
-    -l app=rollback-test --timeout=120s
+# Validate restored deployment instead of terminating pods
+k wait --for=condition=Available \
+    deployment/rollback-test --timeout=120s
 
-version="$(k exec deployment/rollback-test -- cat /tmp/ready)"
+k get deployment rollback-test -o json | python3 -c '
+import json, sys
+
+d = json.load(sys.stdin)
+s = d["status"]
+
+assert s["observedGeneration"] == d["metadata"]["generation"]
+assert s.get("updatedReplicas", 0) == 1
+assert s.get("readyReplicas", 0) == 1
+assert s.get("availableReplicas", 0) == 1
+assert d["spec"]["template"]["metadata"]["labels"]["version"] == "v1"
+
+print("ROLLBACK DEPLOYMENT: PASS")
+'
+
+# Select only the restored healthy version
+pod="$(k get pods \
+    -l app=rollback-test,version=v1 \
+    -o json | python3 -c '
+import json, sys
+
+pods = json.load(sys.stdin)["items"]
+
+ready = [
+    p["metadata"]["name"]
+    for p in pods
+    if not p["metadata"].get("deletionTimestamp")
+    and any(
+        c["type"] == "Ready" and c["status"] == "True"
+        for c in p["status"].get("conditions", [])
+    )
+]
+
+assert len(ready) == 1
+print(ready[0])
+')"
+
+version="$(k exec "$pod" -- cat /tmp/ready)"
 
 [[ "$version" == v1 ]]
 
 elapsed=$(( $(date +%s) - start ))
 
+# Generate test evidence
 cat > k8s-rollback-results.json <<EOF
 {
   "status": "passed",
@@ -133,3 +176,5 @@ cat > k8s-rollback-results.json <<EOF
 EOF
 
 cat k8s-rollback-results.json
+
+echo "KUBERNETES ROLLBACK: PASS"
