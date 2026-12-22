@@ -20,6 +20,7 @@ async function isolated(viewport, run) {
   const tokens = {access_token:'fixture-access',refresh_token:'fixture-refresh'};
   const refreshed = {access_token:'fixture-rotated-access',refresh_token:'fixture-rotated-refresh'};
   let releaseState = 'passed';
+  let smokeState = 'passed';
   try {
     await context.route('**/*', async route => {
       const request = route.request();
@@ -42,6 +43,10 @@ async function isolated(viewport, run) {
       }
       if (endpoint === '/agents/workflow/runs') return json([]);
       if (endpoint === '/api/agent-metrics') return json({detail:'Forbidden'},403);
+      if (endpoint === '/api/production-smoke') {
+        if (smokeState === 'unavailable') return json({error:'Unavailable'},503);
+        return json({state:smokeState==='stale'?'passed':smokeState,commit:'a'.repeat(40),event:'push',runAt:'2026-12-22T13:21:52Z',checkedAt:'2026-12-22T13:22:00Z',stale:smokeState==='stale',url:'https://github.com/Tamas22-cell/ai-engineering-cloud-platform/actions/runs/51067941618'});
+      }
       if (endpoint === '/api/readiness-ci') {
         if (releaseState === 'unavailable') return json({detail:'Unavailable'},503);
         return json({ci:releaseState,infrastructure:releaseState,audit:releaseState,secretScanning:releaseState,releaseChecks:releaseState,commit:'a'.repeat(40),checkedAt:'2026-12-21T08:00:00Z',completedAt:'2026-12-21T08:00:00Z',url:'https://github.com/Tamas22-cell/ai-engineering-cloud-platform/actions',secretUrl:null});
@@ -55,7 +60,7 @@ async function isolated(viewport, run) {
     await page.goto(origin, {waitUntil:'domcontentloaded'});
     await page.getByRole('heading',{name:'AI Engineering Cloud Platform',exact:true}).waitFor();
     await page.getByText('FastAPI reachable · PostgreSQL: Connected',{exact:true}).waitFor();
-    await run({page, calls, allowLogin(){loginAllowed=true;}, setRelease(value){releaseState=value;}});
+    await run({page, calls, allowLogin(){loginAllowed=true;}, setRelease(value){releaseState=value;}, setSmoke(value){smokeState=value;}});
     assert.deepEqual(errors, [], 'Browser runtime exceptions');
     assert.deepEqual(external, [], 'Unexpected outbound requests were blocked');
   } finally { await context.close(); }
@@ -149,5 +154,20 @@ test('release evidence distinguishes passed, pending and unavailable', {timeout:
     await page.getByText('Current commit evidence unavailable. Check GitHub Actions.',{exact:true}).waitFor();
     assert.equal(await page.getByText('Automated release checks: Passed',{exact:true}).count(),0);
     await page.getByText('Release approval is separate and remains outstanding.',{exact:false}).waitFor();
+  });
+});
+
+
+test('DevOps smoke evidence distinguishes latest pass, failure, stale and unavailable', {timeout:45000}, async () => {
+  await isolated({width:1440,height:900}, async ({page,setSmoke}) => {
+    await go(page,'DevOps');
+    const card = page.getByRole('region',{name:'Production smoke evidence'});
+    await card.getByRole('status').filter({hasText:'Passed'}).waitFor();
+    assert.match(await card.getByRole('link',{name:'Open smoke run'}).getAttribute('href'), /51067941618$/);
+    for (const [state,label] of [['pending','Running / queued'],['failed','Failed'],['stale','Stale · Passed'],['unavailable','Unavailable']]) {
+      setSmoke(state);
+      await page.getByRole('button',{name:'Refresh status',exact:true}).click();
+      await card.getByRole('status').filter({hasText:label}).waitFor();
+    }
   });
 });
