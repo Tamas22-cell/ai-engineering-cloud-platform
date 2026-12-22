@@ -1,0 +1,41 @@
+name: Kubernetes Runtime Validation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - 'k8s/**'
+      - 'scripts/test-ci-k8s-hpa.sh'
+      - '.github/workflows/kubernetes-runtime.yml'
+      - '.github/workflows/ci.yml'
+      - 'terraform/**'
+permissions:
+  contents: read
+jobs:
+  kubernetes-runtime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install pinned disposable Kubernetes tooling
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://kind.sigs.k8s.io/dl/v0.31.0/kind-linux-amd64 -o "$RUNNER_TEMP/kind"
+          curl -fsSL --retry 3 https://dl.k8s.io/release/v1.35.0/bin/linux/amd64/kubectl -o "$RUNNER_TEMP/kubectl"
+          curl -fsSL --retry 3 https://dl.k8s.io/release/v1.35.0/bin/linux/amd64/kubectl.sha256 -o "$RUNNER_TEMP/kubectl.sha256"
+          (cd "$RUNNER_TEMP" && echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check)
+          chmod +x "$RUNNER_TEMP/kind" "$RUNNER_TEMP/kubectl"
+          python3 -m venv "$RUNNER_TEMP/hpa-venv"
+          "$RUNNER_TEMP/hpa-venv/bin/pip" install PyYAML==6.0.2
+      - name: Exercise actual Kubernetes HPA scaling and PDB eviction protection
+        timeout-minutes: 22
+        env:
+          CI_K8S_DRILL: disposable-kind-only
+        run: bash scripts/test-ci-k8s-hpa.sh
+      - name: Upload Kubernetes scaling evidence
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: k8s-hpa-results
+          path: k8s-hpa-results.json
+          if-no-files-found: warn

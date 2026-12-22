@@ -1,0 +1,36 @@
+name: Release Gate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Verify required workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          for workflow in ci.yml kubernetes-runtime.yml; do
+            echo "Checking $workflow for $SHA"
+
+            result=$(gh api \
+              "repos/$REPO/actions/workflows/$workflow/runs?head_sha=$SHA&per_page=100" \
+              --jq '.workflow_runs | map(select(.event == "push" or .event == "workflow_dispatch")) | sort_by(.created_at) | last | .conclusion // "missing"')
+
+            if [ "$result" != "success" ]; then
+              echo "::error::$workflow validation failed: $result"
+              exit 1
+            fi
+          done
+
+          echo "Release Gate PASSED"
