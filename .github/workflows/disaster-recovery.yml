@@ -1,0 +1,59 @@
+name: Disaster Recovery Validation
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 3 * * 0'
+  pull_request:
+    paths:
+      - 'scripts/*backup*.ps1'
+      - 'scripts/*restore*.ps1'
+      - '.github/workflows/disaster-recovery.yml'
+      - 'docker-compose*.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: disaster-recovery-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  backup-restore-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Validate backup and restore
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $timer = [System.Diagnostics.Stopwatch]::StartNew()
+          $status = 'failed'
+
+          try {
+              & ./scripts/test-postgres-backup.ps1
+              $status = 'passed'
+          }
+          finally {
+              $timer.Stop()
+
+              @{
+                  status = $status
+                  scope = 'isolated_ci'
+                  total_drill_seconds = $timer.Elapsed.TotalSeconds
+                  timestamp = [DateTime]::UtcNow.ToString('o')
+                  production_rpo_verified = $false
+                  production_rto_verified = $false
+              } | ConvertTo-Json | Set-Content disaster-recovery-results.json
+          }
+
+      - name: Upload disaster recovery report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: disaster-recovery-results
+          path: disaster-recovery-results.json
+          retention-days: 30
