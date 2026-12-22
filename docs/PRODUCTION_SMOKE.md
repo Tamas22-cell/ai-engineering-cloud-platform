@@ -14,3 +14,9 @@ A failure is actionable evidence to investigate, not automatic permission to cha
 ## Verified manual execution (2026-12-21)
 
 [Run 50862260272](https://github.com/Tamas22-cell/ai-engineering-cloud-platform/actions/runs/50862260272) succeeded at commit `8b5180a` with all four public contracts passing: liveness 200 (357 ms), PostgreSQL readiness 200 (617 ms), Redis connectivity 200 (432 ms), anonymous agent metrics rejected with 401 and no-store (201 ms). These are single runner-to-production request timings, not percentiles or SLOs. Scheduled execution and authenticated administrator access remain to be verified separately.
+
+## Cold-start recovery verified (2026-12-22)
+
+[Main push run 51067941618](https://github.com/Tamas22-cell/ai-engineering-cloud-platform/actions/runs/51067941618) at commit `abf2b34` recorded three liveness timeouts followed by successful liveness on the fourth attempt (58.2 s total). PostgreSQL and Redis then returned HTTP 200 with the expected contracts; the anonymous agent-metrics request returned HTTP 401 with the expected cache protection. This is measured, point-in-time recovery evidence, not an uptime guarantee.
+
+The DevOps dashboard's **Production smoke · public contracts** card reads the latest main-branch smoke workflow via a same-origin API. It displays the latest status, run date, commit, event and a direct GitHub link; a success also requires the actual public-contracts job and endpoint-check step to have succeeded. Pending, failed, missing and unavailable results cannot show a new green pass. Results older than 48 hours are labeled stale. The card does not replace live health probes or the exact-current-commit release gate.

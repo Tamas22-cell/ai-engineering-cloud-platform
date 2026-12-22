@@ -13,6 +13,7 @@ import AdminAgentMonitoring from './AdminAgentMonitoring';
 import { CiRunChart, ServiceDependencyChart } from './InfrastructureCharts';
 import AuditEventChart from './AuditEventChart';
 import SkillsEvidencePanel from './SkillsEvidencePanel';
+import ProductionSmokePanel from './ProductionSmokePanel';
 import WorkspaceExplorer from './WorkspaceExplorer';
 import DataEngineeringView from './DataEngineeringView';
 import FinOpsView from './FinOpsView';
@@ -831,6 +832,7 @@ function DevOpsView() {
         <div className="rounded-xl border border-white/10 bg-white/5 p-5"><h3 className="text-sm text-slate-400">Langfuse</h3><p className="mt-2 text-xl font-semibold" role="status">{integrations ? integrations.langfuse === 'configured' ? 'Configured' : 'Not configured' : status === 'offline' ? 'Unavailable' : 'Checking...'}</p><p className="mt-2 text-xs text-slate-400">Keys configured; trace delivery requires separate verification.</p></div>
       </div>
       <p className="text-xs text-slate-400">{checkedAt ? `Last checked: ${checkedAt}` : 'Checking in progress'}. A network error does not prove that the service is down.</p>
+      <ProductionSmokePanel refresh={refresh} />
       <div className="rounded-xl border border-white/10 bg-white/5 p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="font-semibold">GitHub Actions · latest build runs</h3>
