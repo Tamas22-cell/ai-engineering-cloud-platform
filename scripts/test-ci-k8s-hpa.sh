@@ -153,7 +153,12 @@ fi
 k exec "$load_pod" -- sh -ec 'kill "$(cat /tmp/load-pid)"; rm -f /tmp/scale-up'
 recovery_start="$(date +%s)"
 recovered=false
-for attempt in $(seq 1 108); do
+# Worst case: HPA briefly reaches 5 replicas before fresh metrics reflect
+# load removal. Allow 300s stabilization, four rate-limited reductions,
+# controller/metrics sampling delays and pod termination/availability.
+# This is a bounded CI observation budget, not a production policy change.
+recovery_deadline=$((SECONDS + 900))
+while (( SECONDS < recovery_deadline )); do
   k get hpa ai-engineering-api -o json > "$work/hpa.json"
   k get deployment ai-engineering-api -o json > "$work/deployment.json"
   if "$python" - "$work/hpa.json" "$work/deployment.json" "$recovery_start" <<'PY'
