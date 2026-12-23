@@ -26,6 +26,7 @@ spec:
     spec:
       terminationGracePeriodSeconds: 60
       automountServiceAccountToken: false
+      enableServiceLinks: false
       containers:
         - name: api
           image: ghcr.io/REPLACE_OWNER/ai-engineering-cloud-platform:REPLACE_TAG
@@ -75,6 +76,7 @@ kind: Service
 metadata:
   name: ai-engineering-api
 spec:
+  type: ClusterIP
   selector:
     app: ai-engineering-api
   ports:
