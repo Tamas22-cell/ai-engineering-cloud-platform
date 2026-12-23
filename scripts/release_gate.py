@@ -8,7 +8,13 @@ from urllib.parse import urlencode
 
 REQUIRED = {
     "ci.yml": {
-        "backend": (), "frontend": (), "docker-compose-validation": (),
+        "backend": ("Exercise real MLOps training and model lifecycle",),
+        "frontend": (),
+        "docker-compose-validation": (
+            "Exercise actual production Compose database authentication",
+            "Exercise actual Prometheus alert firing and resolved delivery",
+            "Exercise PostgreSQL backup and isolated restore",
+        ),
         "kubernetes-validation": (), "terraform-validation": (),
         "security-audit": (), "ai-quality-validation": (),
     },
@@ -20,7 +26,18 @@ REQUIRED = {
         "kubernetes-rollback": ("Exercise Kubernetes rollback",)
     },
     "disaster-recovery.yml": {
-        "backup-restore-validation": ("Validate backup and restore",)
+        "backup-restore-validation": (
+            "Validate encrypted archive round-trip",
+            "Validate off-site upload boundary (offline)",
+            "Validate backup scheduler preview",
+            "Validate backup and restore",
+        ),
+    },
+    "backend-container-runtime.yml": {
+        "backend-nonroot": (
+            "Build actual backend image",
+            "Verify image default identity and actual API liveness",
+        )
     },
 }
 EVENTS = {"push", "workflow_dispatch", "schedule"}
