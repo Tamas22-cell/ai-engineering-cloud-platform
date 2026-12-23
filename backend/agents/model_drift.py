@@ -1,8 +1,18 @@
- 
 from dataclasses import dataclass, asdict
 from datetime import datetime, timezone
 from enum import Enum
 from math import isfinite
+
+
+class DriftValidationError(ValueError):
+    """Invalid or unrepresentable drift measurements."""
+
+
+def finite_number(value):
+    try:
+        return type(value) in (int, float) and isfinite(value)
+    except OverflowError:
+        return False
 
 
 class DriftStatus(str, Enum):
@@ -21,8 +31,9 @@ class ModelMetrics:
 
     def __post_init__(self):
         for name, value in asdict(self).items():
-            if not isfinite(value):
-                raise ValueError(f"{name} must be finite")
+            if not finite_number(value):
+                raise DriftValidationError(f"{name} must be a finite number")
+            object.__setattr__(self, name, float(value))
 
         for name in (
             "faithfulness",
@@ -30,10 +41,10 @@ class ModelMetrics:
             "hallucination_rate",
         ):
             if not 0 <= getattr(self, name) <= 1:
-                raise ValueError(f"{name} must be between 0 and 1")
+                raise DriftValidationError(f"{name} must be between 0 and 1")
 
         if self.latency_ms <= 0 or self.throughput <= 0:
-            raise ValueError(
+            raise DriftValidationError(
                 "Latency and throughput must be positive"
             )
 
@@ -48,10 +59,11 @@ class DriftThresholds:
 
     def __post_init__(self):
         for name, value in asdict(self).items():
-            if not isfinite(value) or value <= 0:
-                raise ValueError(
+            if not finite_number(value) or value <= 0 or not isfinite(float(value) * 100):
+                raise DriftValidationError(
                     f"Invalid threshold: {name}"
                 )
+            object.__setattr__(self, name, float(value))
 
 
 @dataclass
@@ -92,10 +104,15 @@ class ModelDriftDetector:
 
     @staticmethod
     def classify(degradation, threshold):
-        if degradation >= threshold * 2 - 1e-12:
+        if not finite_number(degradation) or degradation < 0 or not finite_number(threshold) or threshold <= 0:
+            raise DriftValidationError("Invalid degradation or threshold")
+        ratio = degradation / threshold
+        if not isfinite(ratio):
+            raise DriftValidationError("Unrepresentable drift ratio")
+        if ratio >= 2 - 1e-12:
             return DriftStatus.CRITICAL
 
-        if degradation >= threshold - 1e-12:
+        if ratio >= 1 - 1e-12:
             return DriftStatus.WARNING
 
         return DriftStatus.STABLE
@@ -138,6 +155,8 @@ class ModelDriftDetector:
 
             threshold = getattr(self.thresholds, metric)
 
+            if not finite_number(degradation) or not isfinite(degradation * 100):
+                raise DriftValidationError("Unrepresentable drift percentage")
             status = self.classify(
                 degradation,
                 threshold,

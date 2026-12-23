@@ -57,7 +57,7 @@ async def save_drift_report(
                 "model_name": model_name,
                 "status": report["status"],
                 "drift_score": report["drift_score"],
-                "report": json.dumps(report),
+                "report": json.dumps(report, allow_nan=False),
             },
         )
 
