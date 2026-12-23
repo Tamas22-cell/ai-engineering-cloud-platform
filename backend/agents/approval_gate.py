@@ -7,6 +7,10 @@ class ApprovalRequiredError(PermissionError):
     pass
 
 
+class ApprovedWorkflowFailed(RuntimeError):
+    """The approval was consumed but execution did not produce an answer."""
+
+
 async def execute_approved_workflow(
     approval_id: str,
     user_id: str,
@@ -22,9 +26,15 @@ async def execute_approved_workflow(
             "Valid unused human approval required"
         )
 
-    result = await run_multi_agent(
-        approval["task"], user_id=user_id
-    )
+    try:
+        result = await run_multi_agent(approval["task"], user_id=user_id)
+    except Exception:
+        raise ApprovedWorkflowFailed("Approved workflow failed") from None
+    if (not isinstance(result, dict)
+            or result.get("execution_status") not in ("success", "degraded")
+            or not isinstance(result.get("final_answer"), str)
+            or not result["final_answer"].strip()):
+        raise ApprovedWorkflowFailed("Approved workflow failed")
 
     return {
         "approval_id": approval_id,
