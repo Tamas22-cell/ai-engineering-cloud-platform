@@ -51,7 +51,7 @@ run "deployment_contract" {
 
   assert {
     condition = (
-      { for metric in kubernetes_horizontal_pod_autoscaler_v2.backend.spec[0].metric : metric.resource[0].name => metric.resource[0].target[0].average_utilization } ==
+      tomap({ for metric in kubernetes_horizontal_pod_autoscaler_v2.backend.spec[0].metric : metric.resource[0].name => metric.resource[0].target[0].average_utilization }) ==
       tomap({ cpu = 70, memory = 80 })
     )
     error_message = "Both configured CPU and memory utilization targets must remain present."
