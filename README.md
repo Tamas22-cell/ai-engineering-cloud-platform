@@ -20,8 +20,8 @@ For a quick technical review, start with the live demo and the evidence below.
 | --- | --- |
 | RAG evaluation | [Evaluation instructions](#ragas-evaluation-optional) and [retrieval benchmark](#rag-retrieval-quality-measurement). Reported scores use small, labeled datasets. |
 | QLoRA | [GPU worker guide](backend/gpu_worker/README.md). The recorded RTX 3060 run is a one-step smoke test; held-out exact match was 0.0 on two samples. |
-| Security | [Production readiness](docs/PRODUCTION_READINESS.md) and [incident response](docs/INCIDENT_RESPONSE.md). CI covers dependency audits and documented access-control checks. |
-| Model serving | [Architecture](docs/ARCHITECTURE.md) and [deployment guide](#deployment) describe the current services. Check implementation and runtime evidence before claiming vLLM production serving. |
+| Security | [AI Security Lab](frontend/src/app/AiSecurityLab.tsx) runs local heuristic fixtures. It does not block production requests or establish security guarantees. |
+| Model serving | [vLLM benchmark report](backend/llm_benchmark_report.json) records a local run at four concurrency levels. Results are historical; production serving remains unverified. |
 
 ## Start here
 
