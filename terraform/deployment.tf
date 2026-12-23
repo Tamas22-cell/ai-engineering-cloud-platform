@@ -44,6 +44,19 @@ resource "kubernetes_deployment_v1" "backend" {
           image             = "ai-engineering-api:local"
           image_pull_policy = "IfNotPresent"
 
+          security_context {
+            privileged                 = false
+            allow_privilege_escalation = false
+
+            capabilities {
+              drop = ["ALL"]
+            }
+
+            seccomp_profile {
+              type = "RuntimeDefault"
+            }
+          }
+
           port {
             name           = "http"
             container_port = 8000
