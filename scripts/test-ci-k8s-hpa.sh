@@ -72,6 +72,21 @@ k -n kube-system rollout status deployment/metrics-server --timeout=120s
 k wait --for=condition=Available apiservice/v1beta1.metrics.k8s.io --timeout=120s
 k apply -f "$work/backend.yaml"
 k rollout status deployment/ai-engineering-api --timeout=150s
+
+# Inspect the actual Linux process security state in the isolated synthetic pod.
+security_pod="$(k get pods -l app=ai-engineering-api -o jsonpath='{.items[0].metadata.name}')"
+k exec "$security_pod" -- cat /proc/1/status > "$work/process-status.txt"
+"$python" - "$work/process-status.txt" <<'PY'
+import sys
+from pathlib import Path
+
+fields = dict(line.split(":", 1) for line in Path(sys.argv[1]).read_text().splitlines() if ":" in line)
+assert fields["NoNewPrivs"].strip() == "1", "Privilege escalation is not blocked"
+assert fields["Seccomp"].strip() == "2", "Seccomp filter is not active"
+for name in ("CapEff", "CapPrm", "CapBnd"):
+    assert int(fields[name].strip(), 16) == 0, f"Unexpected Linux capabilities: {name}"
+print("CONTAINER SECURITY CONTEXT: PASS (synthetic workload)")
+PY
 k apply -f k8s/hpa.yaml -f k8s/pdb.yaml
 
 # Wait for the real resource metrics API and HPA to observe the idle replica.
@@ -253,6 +268,7 @@ report.update({
     "pdb_rejection_reason": "TooManyRequests",
     "original_pod_still_ready": True,
     "production_eviction_verified": False,
+    "synthetic_container_security_verified": True,
 })
 path.write_text(json.dumps(report, indent=2))
 print(json.dumps(report, indent=2))
