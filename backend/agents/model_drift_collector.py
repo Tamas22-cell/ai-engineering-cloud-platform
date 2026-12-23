@@ -1,14 +1,17 @@
 """Read comparable, complete performance benchmark evidence without inference."""
 import json
 from datetime import datetime
-from math import isclose, isfinite
+from math import isfinite
 from pathlib import Path
 
 from core.benchmark_provenance import strict_json
 
 
 def positive_number(value):
-    return type(value) in (int, float) and isfinite(value) and value > 0
+    try:
+        return type(value) in (int, float) and isfinite(value) and value > 0
+    except OverflowError:
+        return False
 
 
 def parse_timestamp(value):
@@ -53,7 +56,7 @@ def collect_performance(path, concurrency=8):
     if row["failed"] != 0:
         raise ValueError("Comparison requires complete successful measurements")
     rate = row.get("error_rate_percent")
-    if type(rate) not in (int, float) or not isfinite(rate) or not isclose(rate, 0, abs_tol=1e-12):
+    if type(rate) not in (int, float) or rate != 0:
         raise ValueError("Inconsistent error rate")
     latency = row.get("latency_p95")
     throughput = row.get("throughput_tokens_per_second")
