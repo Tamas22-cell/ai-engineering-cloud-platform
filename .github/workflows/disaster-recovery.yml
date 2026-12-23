@@ -36,6 +36,9 @@ jobs:
       - name: Validate encrypted archive round-trip
         run: python3 scripts/test-encrypted-backup.py
 
+      - name: Validate off-site upload boundary (offline)
+        run: python3 scripts/test-offsite-backup.py
+
       - name: Validate backup and restore
         shell: pwsh
         env:
