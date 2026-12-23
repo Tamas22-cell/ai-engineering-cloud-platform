@@ -93,6 +93,8 @@ async def run_specialist(name: str, task: str, prepared: dict | None = None):
             timeout=60,
         )
 
+        if not isinstance(answer, str) or not answer.strip():
+            raise ValueError("Empty or invalid agent response")
         status = "success"
         error = None
 
@@ -142,7 +144,7 @@ async def synthesis(state: OrchestrationState):
     successful = {
         name: result["answer"]
         for name, result in state["results"].items()
-        if result["status"] == "success"
+        if result["status"] == "success" and isinstance(result.get("answer"), str) and result["answer"].strip()
     }
 
     try:
@@ -161,6 +163,8 @@ async def synthesis(state: OrchestrationState):
             timeout=60,
         )
 
+        if not isinstance(answer, str) or not answer.strip():
+            raise ValueError("Empty or invalid agent response")
         status = "success"
         error = None
 
@@ -228,4 +232,12 @@ async def run_multi_agent(task: str, user_id: str | None = None):
         (perf_counter() - start) * 1000, 2
     )
 
+    statuses = [trace.get("status") for trace in result["traces"]]
+    synthesis_status = result["traces"][-1].get("status") if result["traces"] else None
+    if synthesis_status not in ("success", "fallback"):
+        result["execution_status"] = "failed"
+    elif any(status != "success" for status in statuses):
+        result["execution_status"] = "degraded"
+    else:
+        result["execution_status"] = "success"
     return result
