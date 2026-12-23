@@ -163,6 +163,62 @@ async def exercise():
                 assert events.count("mlops_active_version_changed") == 3
                 assert any(v.startswith("mlops.staging.promoted:") for v in events)
             checks["corrupted_artifact_rejected_and_audit_persisted"] = True
+
+            # Bounded closed-loop inference load on the real authenticated ASGI
+            # endpoint, active model, PostgreSQL and drift writes. No LLM calls.
+            import time
+            load = []
+            drift_path = f"{prefix}/runs/{ra}/input-drift"
+            baseline = await expect(client, "GET", drift_path, 200)
+            for concurrency in (1, 4, 8):
+                requests = 100
+                latencies = []
+                errors = []
+                pending = iter(range(requests))
+                active = 0
+                peak_active = 0
+
+                async def worker():
+                    nonlocal active, peak_active
+                    for _ in pending:
+                        started = time.perf_counter()
+                        active += 1
+                        peak_active = max(peak_active, active)
+                        try:
+                            result = await expect(client, "POST", ep + "/predict-active", 200,
+                                                  json={"values": values})
+                            assert result["active_run_id"] == ra and result["count"] == len(values)
+                            assert result["drift_recorded"] is True
+                            assert len(result["predictions"]) == len(values)
+                            assert all(math.isclose(p, 2*v+1, abs_tol=1e-5)
+                                       for p, v in zip(result["predictions"], values))
+                            latencies.append((time.perf_counter() - started) * 1000)
+                        except Exception as exc:
+                            errors.append(type(exc).__name__)
+                        finally:
+                            active -= 1
+
+                stage_started = time.perf_counter()
+                await asyncio.wait_for(asyncio.gather(*(worker() for _ in range(concurrency))), timeout=60)
+                elapsed = time.perf_counter() - stage_started
+                ordered = sorted(latencies)
+                def percentile(q):
+                    return round(ordered[math.ceil(q * len(ordered)) - 1], 3) if ordered else None
+                stage = {"concurrency": concurrency, "peak_in_flight": peak_active,
+                         "requests": requests, "successful": len(ordered), "failed": len(errors),
+                         "error_rate": len(errors) / requests, "elapsed_seconds": round(elapsed, 3),
+                         "successful_requests_per_second": round(len(ordered) / elapsed, 3),
+                         "p50_ms": percentile(.50), "p95_ms": percentile(.95), "p99_ms": percentile(.99)}
+                load.append(stage)
+                print("INFERENCE LOAD:", json.dumps(stage))
+                Path("mlops-integration-results.json").write_text(json.dumps({
+                    "status": "in_progress", "scope": "disposable_ci_services",
+                    "production_verified": False, "inference_load": load}, indent=2), encoding="utf-8")
+                assert len(ordered) == requests and not errors and peak_active == concurrency
+            observed = await expect(client, "GET", drift_path, 200)
+            assert observed["batch_count"] - baseline["batch_count"] == 300
+            assert observed["sample_count"] - baseline["sample_count"] == 300 * len(values)
+            checks["bounded_real_inference_load_and_drift_persistence"] = True
     finally:
         try:
             async with AsyncSessionLocal() as db:
@@ -176,7 +232,7 @@ async def exercise():
                 await db.commit()
         finally:
             await engine.dispose()
-    evidence = {"status":"passed","scope":"disposable_ci_services","data":"synthetic_regression","production_verified":False,"checks":checks}
+    evidence = {"status":"passed","scope":"disposable_ci_services","data":"synthetic_regression","production_verified":False,"checks":checks,"inference_load":load}
     Path("mlops-integration-results.json").write_text(json.dumps(evidence,indent=2),encoding="utf-8")
     print(json.dumps(evidence,indent=2))
 
