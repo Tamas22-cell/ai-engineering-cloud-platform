@@ -45,6 +45,9 @@ resource "kubernetes_deployment_v1" "backend" {
           image_pull_policy = "IfNotPresent"
 
           security_context {
+            run_as_non_root            = true
+            run_as_user                = 10001
+            run_as_group               = 10001
             privileged                 = false
             allow_privilege_escalation = false
 
