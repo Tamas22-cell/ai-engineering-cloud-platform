@@ -75,14 +75,30 @@ try:
     started = True
     require(run(["up", "-d", "--wait", "--wait-timeout", "120", "postgres", "redis"], timeout=240).returncode == 0,
             "Data services failed to become healthy")
-    # TCP, not local peer/trust authentication.
-    sql = 'psql -X -w -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT 1"'
-    good = exec_service("postgres", 'PGPASSWORD="$POSTGRES_PASSWORD" ' + sql)
+    # Connect from a separate container on the disposable project network.
+    # PostgreSQL images can trust localhost even over TCP; test remote host
+    # authentication, which is the path used by the application.
+    network = config["networks"]["default"]["name"]
+    image = config["services"]["postgres"]["image"]
+
+    def postgres_client(password):
+        client_env = dict(env)
+        client_env["PGPASSWORD"] = password
+        return subprocess.run(
+            ["docker", "run", "--rm", "--network", network,
+             "--label", "com.docker.compose.project=" + project,
+             "-e", "PGPASSWORD", "-e", "PGPASSFILE=/dev/null",
+             "-e", "PGCONNECT_TIMEOUT=5", "--entrypoint", "psql", image,
+             "-X", "-w", "-h", "postgres", "-U", "postgres", "-d", "aiplatform",
+             "-Atc", "SELECT 1"],
+            env=client_env, text=True, capture_output=True, timeout=30)
+
+    good = postgres_client(pg)
     check("postgres_correct_password", good.returncode == 0 and good.stdout.strip() == "1")
-    bad = exec_service("postgres", "PGPASSWORD=invalid-ci-password " + sql)
+    bad = postgres_client("invalid-ci-password")
     check("postgres_wrong_password_rejected", bad.returncode != 0 and
           "password authentication failed" in bad.stderr.lower())
-    missing = exec_service("postgres", "unset PGPASSWORD; PGPASSFILE=/dev/null " + sql)
+    missing = postgres_client("")
     check("postgres_missing_password_rejected", missing.returncode != 0 and
           "no password supplied" in missing.stderr.lower())
 
