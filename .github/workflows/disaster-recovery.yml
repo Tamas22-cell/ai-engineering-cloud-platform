@@ -54,6 +54,7 @@ jobs:
 
           try {
               & ./scripts/test-postgres-backup.ps1
+              if (-not (Test-Path -LiteralPath 'recovery-objectives-results.json' -PathType Leaf)) { throw 'Missing recovery objective evidence.' }
               $status = 'passed'
           }
           finally {
@@ -74,5 +75,7 @@ jobs:
         uses: actions/upload-artifact@v5
         with:
           name: disaster-recovery-results
-          path: disaster-recovery-results.json
+          path: |
+            disaster-recovery-results.json
+            recovery-objectives-results.json
           retention-days: 30
