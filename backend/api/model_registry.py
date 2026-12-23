@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from math import isfinite
 from sqlalchemy.exc import IntegrityError
@@ -16,10 +16,21 @@ from mlops.metrics import summarize_metrics
 router = APIRouter(dependencies=[Depends(require_role("admin", "developer", "viewer"))], prefix="/mlops/models", tags=["MLOps"])
 
 
+def validate_label(value: str) -> str:
+    if not value.strip() or "\x00" in value:
+        raise ValueError("Label must be nonblank and contain no NUL")
+    return value
+
+
 class ModelCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     version: str = Field(min_length=1, max_length=80)
     framework: str = Field(min_length=1, max_length=60)
+
+    @field_validator("name", "version", "framework")
+    @classmethod
+    def check_labels(cls, value):
+        return validate_label(value)
 
 
 class StageUpdate(BaseModel):
@@ -40,7 +51,7 @@ async def list_models(
     limit: int = Query(50, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(RegisteredModel).order_by(RegisteredModel.created_at.desc()).limit(limit))
+    result = await db.execute(select(RegisteredModel).order_by(RegisteredModel.created_at.desc(), RegisteredModel.id.desc()).limit(limit))
     return list(result.scalars().all())
 
 
@@ -90,8 +101,13 @@ async def update_stage(
 
 class RunCreate(BaseModel):
     metric_name: str = Field(min_length=1, max_length=80)
-    metric_value: float
-    duration_ms: int = Field(default=0, ge=0)
+    metric_value: float = Field(strict=True, allow_inf_nan=False)
+    duration_ms: int = Field(default=0, ge=0, le=2147483647, strict=True)
+
+    @field_validator("metric_name")
+    @classmethod
+    def check_metric_name(cls, value):
+        return validate_label(value)
 
 
 class RunRead(BaseModel):
@@ -132,7 +148,7 @@ async def list_runs(
         raise HTTPException(status_code=404, detail="Model not found")
     rows = await db.execute(
         select(ModelRun).where(ModelRun.model_id == model_id)
-        .order_by(ModelRun.created_at.desc()).limit(limit)
+        .order_by(ModelRun.created_at.desc(), ModelRun.id.desc()).limit(limit)
     )
     return list(rows.scalars().all())
 

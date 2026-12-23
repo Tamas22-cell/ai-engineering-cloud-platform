@@ -12,7 +12,7 @@ def artifact_integrity(artifact, digest):
     try:
         canonical = json.dumps(artifact, sort_keys=True, separators=(",", ":"), allow_nan=False)
         return hmac.compare_digest(hashlib.sha256(canonical.encode("utf-8")).hexdigest(), digest)
-    except (TypeError, ValueError, OverflowError, UnicodeError):
+    except (TypeError, ValueError, OverflowError, UnicodeError, RecursionError):
         return False
 
 
