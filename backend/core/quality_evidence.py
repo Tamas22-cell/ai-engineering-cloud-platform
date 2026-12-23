@@ -1,9 +1,8 @@
 """Offline consistency checks for public benchmark reports, not provider attestation."""
 import hashlib
-import json
 import math
 
-from core.benchmark_provenance import validate_benchmark_input
+from core.benchmark_provenance import strict_json, validate_benchmark_snapshot
 
 RAGAS_METRICS = ("faithfulness", "context_precision", "context_recall")
 
@@ -29,9 +28,8 @@ def nonblank(value):
 
 def validate_report_pair(retrieval, ragas, rows_path, dataset_path):
     raw = rows_path.read_bytes()
-    rows = json.loads(raw)
-    provenance = validate_benchmark_input(rows, dataset_path)
-    dataset = json.loads(dataset_path.read_bytes())
+    rows = strict_json(raw)
+    provenance, dataset = validate_benchmark_snapshot(rows, dataset_path.read_bytes())
     passages = {p["id"]: p["text"] for p in dataset["passages"]}
     questions = {q["question"]: set(q["relevant_passage_ids"]) for q in dataset["queries"]}
     count = provenance["query_count"]
@@ -42,6 +40,8 @@ def validate_report_pair(retrieval, ragas, rows_path, dataset_path):
         raise ValueError("Benchmark dataset mismatch")
     if ragas.get("input_hash") != hashlib.sha256(raw).hexdigest():
         raise ValueError("RAGAS input hash mismatch")
+    if "status" in ragas and ragas["status"] != "COMPLETED":
+        raise ValueError("RAGAS evaluation is not complete")
     if ragas.get("provenance_validated") is not True:
         raise ValueError("Missing benchmark provenance")
     for report, field in ((retrieval, "query_count"), (ragas, "query_count"), (ragas, "sample_count")):

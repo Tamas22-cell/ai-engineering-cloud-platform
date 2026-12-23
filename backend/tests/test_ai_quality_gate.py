@@ -250,3 +250,78 @@ def test_atomic_output_does_not_overwrite_predictable_partial_file(tmp_path):
     assert protected.read_text() == "keep this"
     assert json.loads(output.read_text()) == {"passed": False}
     assert not list(tmp_path.glob(".quality-gate-*.tmp"))
+
+
+@pytest.mark.parametrize("defect", [
+    "empty_identity", "passages_object", "blank_text", "duplicate_passage",
+    "queries_object", "duplicate_question", "empty_relevant", "duplicate_relevant",
+    "unknown_relevant", "invalid_top_k", "duplicate_key", "nonfinite_constant",
+])
+def test_provenance_rejects_malformed_dataset(dataset_path, defect):
+    dataset = json.loads(dataset_path.read_text(encoding="utf-8"))
+    rows = [{"user_input": "Question?", "reference": "Reference",
+             "retrieved_contexts": ["Reference"]}]
+    if defect == "empty_identity":
+        dataset["dataset"] = ""
+    elif defect == "passages_object":
+        dataset["passages"] = {}
+    elif defect == "blank_text":
+        dataset["passages"][0]["text"] = " "
+    elif defect == "duplicate_passage":
+        dataset["passages"] *= 2
+    elif defect == "queries_object":
+        dataset["queries"] = {}
+    elif defect == "duplicate_question":
+        dataset["queries"] *= 2
+    elif defect == "empty_relevant":
+        dataset["queries"][0]["relevant_passage_ids"] = []
+    elif defect == "duplicate_relevant":
+        dataset["queries"][0]["relevant_passage_ids"] = ["p1", "p1"]
+    elif defect == "unknown_relevant":
+        dataset["queries"][0]["relevant_passage_ids"] = ["unknown"]
+    elif defect == "invalid_top_k":
+        dataset["top_k"] = True
+    raw = json.dumps(dataset)
+    if defect == "duplicate_key":
+        raw = raw[:-1] + ', "dataset": "test-v1"}'
+    elif defect == "nonfinite_constant":
+        raw = raw[:-1] + ', "extra": NaN}'
+    dataset_path.write_text(raw, encoding="utf-8")
+    with pytest.raises(ValueError):
+        validate_benchmark_input(rows, dataset_path)
+
+
+def test_quality_evidence_uses_single_dataset_snapshot(tmp_path, dataset_path):
+    retrieval, ragas, path = report_fixture(tmp_path, dataset_path)
+    original = dataset_path.read_bytes()
+
+    class SnapshotSource:
+        reads = 0
+
+        def read_bytes(self):
+            self.reads += 1
+            if self.reads != 1:
+                raise AssertionError("Dataset must not be read twice")
+            return original
+
+    source = SnapshotSource()
+    candidate = validate_report_pair(retrieval, ragas, path, source)
+    assert source.reads == 1
+    assert candidate["dataset_hash"] == hashlib.sha256(original).hexdigest()
+
+
+@pytest.mark.parametrize("status", ["FAILED", "IN_PROGRESS", None])
+def test_quality_evidence_rejects_unfinished_ragas(tmp_path, dataset_path, status):
+    retrieval, ragas, path = report_fixture(tmp_path, dataset_path)
+    ragas["status"] = status
+    with pytest.raises(ValueError, match="not complete"):
+        validate_report_pair(retrieval, ragas, path, dataset_path)
+
+
+def test_quality_evidence_rejects_ambiguous_input_json(tmp_path, dataset_path):
+    retrieval, ragas, path = report_fixture(tmp_path, dataset_path)
+    raw = path.read_text(encoding="utf-8").replace('"response": "Answer"', '"response": "Other", "response": "Answer"')
+    path.write_text(raw, encoding="utf-8")
+    ragas["input_hash"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    with pytest.raises(ValueError, match="Duplicate JSON key"):
+        validate_report_pair(retrieval, ragas, path, dataset_path)

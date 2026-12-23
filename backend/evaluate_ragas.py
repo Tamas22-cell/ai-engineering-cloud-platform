@@ -2,13 +2,12 @@
 import argparse
 import asyncio
 import hashlib
-import json
 import math
 from importlib.metadata import version
 from numbers import Real
 from pathlib import Path
 
-from core.benchmark_provenance import validate_benchmark_input
+from core.benchmark_provenance import strict_json, validate_benchmark_input
 from run_quality_gate import write_report
 
 DATASET_PATH = Path(__file__).parent / "rag" / "evaluation_dataset.json"
@@ -38,7 +37,7 @@ def validate_rows(rows):
 def load_benchmark(input_path, dataset_path):
     # Hash the very bytes that are parsed, not a second read after model calls.
     raw = input_path.read_bytes()
-    rows = json.loads(raw)
+    rows = strict_json(raw)
     validate_rows(rows)
     provenance = validate_benchmark_input(rows, dataset_path)
     return rows, provenance, hashlib.sha256(raw).hexdigest()
