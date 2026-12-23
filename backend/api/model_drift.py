@@ -1,9 +1,9 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from core.dependencies import get_current_user
 from core.rate_limit import rate_limit
-from agents.model_drift import ModelMetrics
+from agents.model_drift import DriftValidationError, ModelMetrics
 from agents.model_drift_store import (
     save_drift_report,
     get_drift_history,
@@ -16,11 +16,11 @@ router = APIRouter(
 
 
 class MetricsInput(BaseModel):
-    faithfulness: float = Field(ge=0, le=1)
-    answer_relevancy: float = Field(ge=0, le=1)
-    hallucination_rate: float = Field(ge=0, le=1)
-    latency_ms: float = Field(gt=0, allow_inf_nan=False)
-    throughput: float = Field(gt=0, allow_inf_nan=False)
+    faithfulness: float = Field(ge=0, le=1, strict=True, allow_inf_nan=False)
+    answer_relevancy: float = Field(ge=0, le=1, strict=True, allow_inf_nan=False)
+    hallucination_rate: float = Field(ge=0, le=1, strict=True, allow_inf_nan=False)
+    latency_ms: float = Field(gt=0, strict=True, allow_inf_nan=False)
+    throughput: float = Field(gt=0, strict=True, allow_inf_nan=False)
 
 
 class DriftRequest(BaseModel):
@@ -38,12 +38,15 @@ async def detect_drift(
     data: DriftRequest,
     user=Depends(get_current_user),
 ):
-    return await save_drift_report(
-        user_id=str(user.id),
-        model_name=data.model_name,
-        baseline=ModelMetrics(**data.baseline.model_dump()),
-        current=ModelMetrics(**data.current.model_dump()),
-    )
+    try:
+        return await save_drift_report(
+            user_id=str(user.id),
+            model_name=data.model_name,
+            baseline=ModelMetrics(**data.baseline.model_dump()),
+            current=ModelMetrics(**data.current.model_dump()),
+        )
+    except DriftValidationError:
+        raise HTTPException(status_code=422, detail="Invalid or unrepresentable drift measurements") from None
 
 
 @router.get("/history")
