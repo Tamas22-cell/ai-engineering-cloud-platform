@@ -34,8 +34,15 @@ def validate(config):
             or unquote(cache.password or "") != redis_password or cache.path not in ("", "/", "/0")
             or cache.query or cache.fragment):
         raise ValueError("Redis URL must match authenticated local production service")
-    command = services["redis"]["command"]
-    health = services["redis"]["healthcheck"]["test"]
+    # Compose JSON may retain escaped dollars for round-tripping the model.
+    # Accept only the two exact encodings of the intended shell variable.
+    def normalize_expansion(parts):
+        if not isinstance(parts, list) or not all(isinstance(part, str) for part in parts):
+            raise ValueError("Invalid Redis command structure")
+        return [part.replace("$$REDIS_PASSWORD", "$REDIS_PASSWORD") for part in parts]
+
+    command = normalize_expansion(services["redis"]["command"])
+    health = normalize_expansion(services["redis"]["healthcheck"]["test"])
     if command != ["sh", "-ec", 'exec redis-server --requirepass "$REDIS_PASSWORD"']:
         raise ValueError("Redis authentication command missing")
     if health != ["CMD-SHELL", 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping | grep -qx PONG']:
@@ -83,6 +90,13 @@ class AuthContractTests(unittest.TestCase):
         c["services"]["redis"]["environment"]["REDIS_PASSWORD"]=c["services"]["postgres"]["environment"]["POSTGRES_PASSWORD"]
         with self.assertRaises(ValueError):
             validate(c)
+
+    def test_compose_escaped_dollar_representation(self):
+        c = self.fixture()
+        service = c["services"]["redis"]
+        service["command"] = [part.replace("$REDIS_PASSWORD", "$$REDIS_PASSWORD") for part in service["command"]]
+        service["healthcheck"]["test"] = [part.replace("$REDIS_PASSWORD", "$$REDIS_PASSWORD") for part in service["healthcheck"]["test"]]
+        validate(c)
 
     def test_missing_auth_command_rejected(self):
         c=self.fixture()
