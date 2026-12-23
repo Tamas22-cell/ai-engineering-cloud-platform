@@ -12,6 +12,17 @@
 
 A standalone engineering portfolio project by Tamas Nemeth.
 
+## Portfolio review guide
+
+For a quick technical review, start with the live demo and the evidence below.
+
+| Area | Evidence and limitations |
+| --- | --- |
+| RAG evaluation | [Evaluation instructions](#ragas-evaluation-optional) and [retrieval benchmark](#rag-retrieval-quality-measurement). Reported scores use small, labeled datasets. |
+| QLoRA | [GPU worker guide](backend/gpu_worker/README.md). The recorded RTX 3060 run is a one-step smoke test; held-out exact match was 0.0 on two samples. |
+| Security | [Production readiness](docs/PRODUCTION_READINESS.md) and [incident response](docs/INCIDENT_RESPONSE.md). CI covers dependency audits and documented access-control checks. |
+| Model serving | [Architecture](docs/ARCHITECTURE.md) and [deployment guide](#deployment) describe the current services. Check implementation and runtime evidence before claiming vLLM production serving. |
+
 ## Start here
 
 1. **Open the [live platform](https://ai-engineering-cloud-platform.vercel.app/).**
