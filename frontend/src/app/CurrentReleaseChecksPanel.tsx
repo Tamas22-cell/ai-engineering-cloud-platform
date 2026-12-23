@@ -12,6 +12,8 @@ type Evidence = {
   completedAt: string | null;
   url: string;
   secretUrl: string | null;
+  runtime?: {status:string;url:string|null;completedAt:string|null};
+  gate?: {status:string;url:string|null;completedAt:string|null};
 };
 function stateLabel(status: string) {
   if (status === 'passed') return 'Passed';
@@ -45,6 +47,8 @@ export default function CurrentReleaseChecksPanel() {
     ['Infrastructure validation', evidence.infrastructure],
     ['Dependency audit', evidence.audit],
     ['Secret scanning', evidence.secretScanning],
+    ['Kubernetes runtime (main push)', evidence.runtime?.status ?? 'not-verified'],
+    ['Manual Release Gate (recorded run)', evidence.gate?.status ?? 'not-verified'],
   ] : [];
   return <section className="space-y-3 rounded-xl border border-cyan-400/20 bg-[#11151C] p-4 sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -55,7 +59,8 @@ export default function CurrentReleaseChecksPanel() {
       <p role="status" className={evidence.releaseChecks === 'passed' ? 'text-emerald-300' : evidence.releaseChecks === 'failed' ? 'text-red-300' : 'text-amber-300'}>Automated release checks: {stateLabel(evidence.releaseChecks)}</p>
       <div className="grid gap-2 sm:grid-cols-2">{checks.map(([name, status]) => <div key={name} className="rounded bg-white/5 p-3"><p className="text-xs text-slate-400">{name}</p><p className={status === 'passed' ? 'text-emerald-300' : status === 'failed' ? 'text-red-300' : 'text-amber-300'}>{stateLabel(status)}</p></div>)}</div>
       <p className="break-all text-xs text-slate-400">Observed main SHA: {evidence.commit} · Checked: {new Date(evidence.checkedAt).toLocaleString('hu-HU')}</p>
-      <div className="flex flex-wrap gap-3 text-xs"><a className="text-cyan-300 underline" href={evidence.url} target="_blank" rel="noopener noreferrer">CI evidence</a>{evidence.secretUrl && <a className="text-cyan-300 underline" href={evidence.secretUrl} target="_blank" rel="noopener noreferrer">Secret scanning evidence</a>}</div>
+      <div className="flex flex-wrap gap-3 text-xs"><a className="text-cyan-300 underline" href={evidence.url} target="_blank" rel="noopener noreferrer">CI evidence</a>{evidence.secretUrl && <a className="text-cyan-300 underline" href={evidence.secretUrl} target="_blank" rel="noopener noreferrer">Secret scanning evidence</a>}{evidence.runtime?.url && <a className="text-cyan-300 underline" href={evidence.runtime.url} target="_blank" rel="noopener noreferrer">Runtime evidence</a>}{evidence.gate?.url && <a className="text-cyan-300 underline" href={evidence.gate.url} target="_blank" rel="noopener noreferrer">Manual gate evidence</a>}</div>
+      <p className="text-xs text-slate-400">The automated release checks summary covers normal CI and Secret Scanning only. Manual gate evidence is a historical run result for the observed SHA, not a fresh re-evaluation of every dependency workflow. {evidence.gate?.completedAt ? 'Gate completed: '+new Date(evidence.gate.completedAt).toLocaleString('hu-HU') : 'No completed manual gate recorded.'}</p>
     </>}
     <p className="text-xs text-slate-400">Cached GitHub snapshot (up to 60 seconds per upstream request). Passing automated checks does not verify deployment, operational readiness or approve a stable release.</p>
   </section>;
