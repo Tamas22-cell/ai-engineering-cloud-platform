@@ -10,6 +10,7 @@ permissions:
 jobs:
   verify-release:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
 
     steps:
       - name: Verify required workflows
@@ -17,20 +18,34 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
+          REF: ${{ github.ref }}
         run: |
           set -euo pipefail
 
-          for workflow in ci.yml kubernetes-runtime.yml; do
+          if [[ "$REF" != "refs/heads/main" ]]; then
+            echo "::error::Release validation requires main"
+            exit 1
+          fi
+
+          for workflow in \
+            ci.yml \
+            secret-scanning.yml \
+            kubernetes-runtime.yml \
+            kubernetes-rollback.yml \
+            disaster-recovery.yml
+          do
             echo "Checking $workflow for $SHA"
 
             result=$(gh api \
-              "repos/$REPO/actions/workflows/$workflow/runs?head_sha=$SHA&per_page=100" \
-              --jq '.workflow_runs | map(select(.event == "push" or .event == "workflow_dispatch")) | sort_by(.created_at) | last | .conclusion // "missing"')
+              "repos/$REPO/actions/workflows/$workflow/runs?head_sha=$SHA&branch=main&per_page=100" \
+              --jq '.workflow_runs | map(select(.event == "push" or .event == "workflow_dispatch" or .event == "schedule")) | sort_by(.created_at) | last | .conclusion // "missing"')
 
-            if [ "$result" != "success" ]; then
+            if [[ "$result" != "success" ]]; then
               echo "::error::$workflow validation failed: $result"
               exit 1
             fi
+
+            echo "$workflow: PASS"
           done
 
-          echo "Release Gate PASSED"
+          echo "RELEASE GATE: PASS"
