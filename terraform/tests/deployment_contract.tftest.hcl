@@ -65,3 +65,24 @@ run "deployment_contract" {
     error_message = "HPA stabilization windows must retain the configured policy."
   }
 }
+
+
+run "container_security_contract" {
+  command = plan
+
+  assert {
+    condition = (
+      kubernetes_deployment_v1.backend.spec[0].template[0].spec[0].container[0].security_context[0].privileged == false &&
+      kubernetes_deployment_v1.backend.spec[0].template[0].spec[0].container[0].security_context[0].allow_privilege_escalation == false
+    )
+    error_message = "Backend container must not be privileged or permit privilege escalation."
+  }
+
+  assert {
+    condition = (
+      toset(kubernetes_deployment_v1.backend.spec[0].template[0].spec[0].container[0].security_context[0].capabilities[0].drop) == toset(["ALL"]) &&
+      kubernetes_deployment_v1.backend.spec[0].template[0].spec[0].container[0].security_context[0].seccomp_profile[0].type == "RuntimeDefault"
+    )
+    error_message = "Backend must drop all Linux capabilities and use the runtime default seccomp profile."
+  }
+}
