@@ -81,6 +81,8 @@ import sys
 from pathlib import Path
 
 fields = dict(line.split(":", 1) for line in Path(sys.argv[1]).read_text().splitlines() if ":" in line)
+assert fields["Uid"].split() == ["10001"] * 4, "Unexpected process UID"
+assert fields["Gid"].split() == ["10001"] * 4, "Unexpected process GID"
 assert fields["NoNewPrivs"].strip() == "1", "Privilege escalation is not blocked"
 assert fields["Seccomp"].strip() == "2", "Seccomp filter is not active"
 for name in ("CapEff", "CapPrm", "CapBnd"):
