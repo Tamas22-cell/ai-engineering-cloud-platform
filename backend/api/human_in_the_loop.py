@@ -18,6 +18,7 @@ from agents.approval_store import (
 from agents.approval_gate import (
     execute_approved_workflow,
     ApprovalRequiredError,
+    ApprovedWorkflowFailed,
 )
 
 
@@ -115,8 +116,14 @@ async def execute_workflow(
             str(user.id),
         )
 
-        await save_audit_event('approval_execution_completed', str(user.id))
+        event = ('approval_execution_degraded' if result['workflow']['execution_status'] == 'degraded'
+                 else 'approval_execution_completed')
+        await save_audit_event(event, str(user.id))
         return result
+
+    except ApprovedWorkflowFailed:
+        await save_audit_event('approval_execution_failed', str(user.id))
+        raise HTTPException(status_code=502, detail='Approved workflow failed; approval consumed. Request a new approval to retry.') from None
 
     except ApprovalRequiredError:
         await save_audit_event('approval_execution_denied', str(user.id))

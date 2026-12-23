@@ -23,7 +23,7 @@ class TestApprovalGate(unittest.IsolatedAsyncioTestCase):
             "task": "Approved task",
             "risk_level": "HIGH",
         }
-        run.return_value = {"final_answer": "Success"}
+        run.return_value = {"final_answer": "Success", "execution_status": "success"}
 
         result = await gate.execute_approved_workflow("id", "user")
 

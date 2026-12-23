@@ -67,7 +67,7 @@ async def test_unavailable_or_consumed_approval_never_runs_agent(monkeypatch):
 @pytest.mark.asyncio
 async def test_approved_execution_uses_stored_task_and_owner(monkeypatch):
     consume = AsyncMock(return_value={"task": "stored task", "risk_level": "HIGH"})
-    run = AsyncMock(return_value={"final_answer": "ok"})
+    run = AsyncMock(return_value={"final_answer": "ok", "execution_status": "success"})
     monkeypatch.setattr(approval_gate, "consume_approval", consume)
     monkeypatch.setattr(approval_gate, "run_multi_agent", run)
     result = await approval_gate.execute_approved_workflow("approval-id", "owner-id")
