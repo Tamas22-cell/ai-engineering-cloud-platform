@@ -72,6 +72,9 @@ run "container_security_contract" {
 
   assert {
     condition = (
+      kubernetes_deployment_v1.backend.spec[0].template[0].spec[0].container[0].security_context[0].run_as_non_root == true &&
+      kubernetes_deployment_v1.backend.spec[0].template[0].spec[0].container[0].security_context[0].run_as_user == "10001" &&
+      kubernetes_deployment_v1.backend.spec[0].template[0].spec[0].container[0].security_context[0].run_as_group == "10001" &&
       kubernetes_deployment_v1.backend.spec[0].template[0].spec[0].container[0].security_context[0].privileged == false &&
       kubernetes_deployment_v1.backend.spec[0].template[0].spec[0].container[0].security_context[0].allow_privilege_escalation == false
     )
