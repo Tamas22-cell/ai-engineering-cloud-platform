@@ -44,3 +44,36 @@ async def test_agent_success_records_tools_without_external_calls(monkeypatch, i
     assert metrics["successful_runs"] == 1
     assert metrics["recent_runs"][0]["tools_used"] == ["fixture_tool"]
     agent.ainvoke.assert_awaited_once()
+
+
+@pytest.mark.parametrize("duration,tools,success", [
+    (-1, [], True), (float("nan"), [], True), (float("inf"), [], True),
+    (True, [], True), ("12", [], True), (10**400, [], True),
+    (10, "tool", True), (10, [None], True), (10, [" "], True),
+    (10, [], "false"), (10, [], 1),
+])
+def test_invalid_telemetry_not_recorded(isolated_runs, duration, tools, success):
+    with pytest.raises(ValueError):
+        monitoring.record_run(duration, tools, success)
+    assert monitoring.get_metrics()["total_runs"] == 0
+
+
+def test_monitoring_snapshot_cannot_mutate_history(isolated_runs):
+    tools = ["fixture"]
+    monitoring.record_run(10, tools, True)
+    tools.append("outside")
+    snapshot = monitoring.get_metrics()
+    snapshot["recent_runs"][0]["success"] = False
+    snapshot["recent_runs"][0]["tools_used"].append("outside")
+    current = monitoring.get_metrics()
+    assert current["successful_runs"] == 1
+    assert current["recent_runs"][0]["tools_used"] == ["fixture"]
+
+
+def test_large_finite_duration_aggregate(isolated_runs):
+    import json
+    monitoring.record_run(1e308, [], True)
+    monitoring.record_run(1e308, [], False)
+    result = monitoring.get_metrics()
+    assert result["average_duration_ms"] == 1e308
+    json.dumps(result, allow_nan=False)
