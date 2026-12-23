@@ -8,7 +8,7 @@ import HumanApprovalPanel from './HumanApprovalPanel';
 import PromptManagementPanel from './PromptManagementPanel';
 import AiSecurityLab from './AiSecurityLab';
 import DependencyHistoryPanel from './DependencyHistoryPanel';
-import {appendDependencySample,type DependencySample} from './dependencyHistory.mjs';
+import {appendDependencySample,parseIntegrationHealth,type DependencySample} from './dependencyHistory.mjs';
 import report from './llm_benchmark_report.json';
 
 type Auth = { access_token: string; refresh_token: string };
@@ -82,8 +82,7 @@ function IntegrationCheck() {
     try {
       const response = await fetch('/backend/health/integrations', { cache: 'no-store', signal: controller.signal });
       if (!response.ok) throw new Error('HTTP ' + response.status);
-      const data = await response.json();
-      if (!['connected', 'disconnected'].includes(data.redis) || !['configured', 'not_configured'].includes(data.langfuse)) throw new Error('Unexpected health response');
+      const data = parseIntegrationHealth(await response.json());
       if (pending.current === controller) {
         const at=new Date().toISOString();
         setResult({redis:data.redis,langfuse:data.langfuse,checkedAt:at});
@@ -105,7 +104,7 @@ function IntegrationCheck() {
     <button type="button" disabled={busy} onClick={() => void check()} className="rounded-lg border border-cyan-500/30 px-3 py-2 text-sm text-cyan-300 disabled:opacity-50">{busy ? 'Checking…' : 'Check dependencies'}</button>
     {error && <p role="alert" className="text-sm text-amber-300">Check unavailable: {error}</p>}
     {result && <div role="status" className="grid gap-2 sm:grid-cols-2 text-sm">
-      <div className="rounded-lg bg-white/5 p-3">Redis: {result.redis}</div>
+      <div className="rounded-lg bg-white/5 p-3">Redis: <strong className={result.redis === 'connected' ? 'text-emerald-300' : 'text-red-300'}>{result.redis}</strong></div>
       <div className="rounded-lg bg-white/5 p-3">Langfuse: {result.langfuse.replace('_', ' ')}</div>
       <p className="sm:col-span-2 text-xs text-slate-400">Checked: {new Date(result.checkedAt).toLocaleString()} · Langfuse delivery not tested.</p>
     </div>}
