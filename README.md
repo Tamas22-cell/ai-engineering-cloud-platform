@@ -12,6 +12,12 @@
 
 A standalone engineering portfolio project by Tamas Nemeth.
 
+## Start here
+
+1. **Open the [live platform](https://ai-engineering-cloud-platform.vercel.app/).**
+2. **Try the public RAG demo** with its built-in sample documents. It is a static preview and does not call an LLM or accept PDF uploads.
+3. **Explore the architecture** in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+4. **For authenticated workflows**, sign in to use the Agent and private RAG modules. Current service checks are available from the DevOps panel.
 
 ## Engineering Documentation
 
