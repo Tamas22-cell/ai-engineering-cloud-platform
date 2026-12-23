@@ -1,0 +1,39 @@
+name: Backend Container Runtime
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-container-runtime.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-container-runtime.yml'
+permissions:
+  contents: read
+jobs:
+  backend-nonroot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build actual backend image
+        run: docker build -t ai-backend-nonroot:ci backend
+      - name: Verify image default identity and actual API liveness
+        run: |
+          set -euo pipefail
+          test "$(docker image inspect --format '{{.Config.User}}' ai-backend-nonroot:ci)" = "10001:10001"
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges:true ai-backend-nonroot:ci python -c 'import os,tempfile; assert os.getuid()==os.getgid()==10001; assert not os.access("/app/main.py",os.W_OK); assert os.access(os.path.expanduser("~"),os.W_OK); f=tempfile.TemporaryFile(); f.write(b"ok"); f.close(); print("BACKEND NONROOT FILESYSTEM: PASS")'
+          cid="$(docker run -d --network none --cap-drop ALL --security-opt no-new-privileges:true -e ENVIRONMENT=local -e LANGFUSE_PUBLIC_KEY= -e LANGFUSE_SECRET_KEY= ai-backend-nonroot:ci)"
+          trap 'docker rm -f "$cid" >/dev/null' EXIT
+          for i in $(seq 1 60); do
+            if docker exec "$cid" python -c 'import urllib.request; r=urllib.request.urlopen("http://127.0.0.1:8000/health/live", timeout=2); assert r.status==200' 2>/dev/null; then
+              docker exec "$cid" python -c 'from pathlib import Path; s=dict(x.split(":",1) for x in Path("/proc/1/status").read_text().splitlines() if ":" in x); assert s["Uid"].split()==["10001"]*4; assert s["Gid"].split()==["10001"]*4; assert s["NoNewPrivs"].strip()=="1"; assert int(s["CapEff"].strip(),16)==0'
+              echo "BACKEND NONROOT API LIVENESS: PASS"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Backend liveness not observed" >&2
+          exit 1
