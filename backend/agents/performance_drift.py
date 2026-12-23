@@ -1,7 +1,6 @@
-﻿import json
-from pathlib import Path
+from math import isfinite
 from agents.model_drift import ModelDriftDetector
-from agents.model_drift_collector import collect_performance
+from agents.model_drift_collector import collect_performance, parse_timestamp
 
 
 def compare_performance(baseline_path, current_path, concurrency=8):
@@ -14,9 +13,12 @@ def compare_performance(baseline_path, current_path, concurrency=8):
         current_path, concurrency
     )
 
-    for key in ("model", "engine", "concurrency"):
+    for key in ("model", "engine", "concurrency", "requests"):
         if baseline[key] != current[key]:
             raise ValueError(f"Incompatible benchmark: {key}")
+
+    if parse_timestamp(current['timestamp']) <= parse_timestamp(baseline['timestamp']):
+        raise ValueError('Current report must be newer than baseline')
 
     detector = ModelDriftDetector()
 
@@ -34,6 +36,8 @@ def compare_performance(baseline_path, current_path, concurrency=8):
     metrics = []
 
     for name, value in changes.items():
+        if not isfinite(value) or not isfinite(value * 100):
+            raise ValueError('Nonfinite performance degradation')
         threshold = getattr(detector.thresholds, name)
         status = detector.classify(value, threshold)
 
