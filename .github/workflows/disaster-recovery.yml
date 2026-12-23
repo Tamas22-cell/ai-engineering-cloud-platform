@@ -39,6 +39,10 @@ jobs:
       - name: Validate off-site upload boundary (offline)
         run: python3 scripts/test-offsite-backup.py
 
+      - name: Validate backup scheduler preview
+        shell: pwsh
+        run: ./scripts/test-backup-schedule.ps1
+
       - name: Validate backup and restore
         shell: pwsh
         env:
