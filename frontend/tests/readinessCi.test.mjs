@@ -6,16 +6,24 @@ const commit = 'a'.repeat(40);
 const mainRun = { id: 42, name: 'CI', head_branch: 'main', event: 'push', status: 'completed',
   conclusion: 'success', head_sha: commit, updated_at: '2026-12-20T19:00:00Z' };
 const secretRun = { ...mainRun, id: 43, name: 'Secret Scanning' };
+const runtimeRun = {...mainRun,id:44,name:'Kubernetes Runtime Validation',run_attempt:2};
+const gateRun = {...mainRun,id:45,name:'Release Gate',event:'workflow_dispatch',run_attempt:1};
+const runtimeJob={name:'kubernetes-runtime',status:'completed',conclusion:'success',steps:[{name:'Exercise actual Kubernetes HPA scaling and PDB eviction protection',status:'completed',conclusion:'success'}]};
+const gateJob={name:'verify-release',status:'completed',conclusion:'success',steps:[{name:'Verify required workflows and jobs',status:'completed',conclusion:'success'}]};
 const jobs = ['backend', 'frontend', 'ai-quality-validation', 'docker-compose-validation', 'kubernetes-validation', 'terraform-validation', 'security-audit']
   .map(name => ({ name, status: 'completed', conclusion: 'success' }));
 const ok = body => new Response(JSON.stringify(body));
 
-function fixture({ ciRuns = [mainRun], secretRuns = [secretRun], rows = jobs, head = commit, paths = [] } = {}) {
+function fixture({ ciRuns = [mainRun], secretRuns = [secretRun], rows = jobs, head = commit, paths = [], runtimeRuns=[runtimeRun], gateRuns=[gateRun], runtimeJobs=[runtimeJob], gateJobs=[gateJob], gateTotal=gateJobs.length } = {}) {
   return async url => {
     paths.push(url);
     if (url.endsWith('/branches/main')) return ok({ commit: { sha: head } });
     if (url.includes('/workflows/ci.yml/')) return ok({ workflow_runs: ciRuns });
     if (url.includes('/workflows/secret-scanning.yml/')) return ok({ workflow_runs: secretRuns });
+    if (url.includes('/workflows/kubernetes-runtime.yml/')) return ok({workflow_runs:runtimeRuns});
+    if (url.includes('/workflows/release-gate.yml/')) return ok({workflow_runs:gateRuns});
+    if (url.includes('/runs/44/attempts/2/jobs?')) return ok({jobs:runtimeJobs,total_count:runtimeJobs.length});
+    if (url.includes('/runs/45/attempts/1/jobs?')) return ok({jobs:gateJobs,total_count:gateTotal});
     if (url.includes('/runs/42/jobs?')) return ok({ jobs: rows });
     throw new Error('Unexpected request: ' + url);
   };
@@ -26,7 +34,8 @@ test('all seven jobs and secret scanning must pass on the same main SHA', async 
   const evidence = await fetchReadinessCi(fixture({ paths }));
   assert.match(paths[0], /branches\/main$/);
   for (const path of paths.filter(p => p.includes('/workflows/'))) {
-    assert.match(path, new RegExp('branch=main&event=push&head_sha=' + commit));
+    const event=path.includes('/release-gate.yml/')?'workflow_dispatch':'push';
+    assert.match(path, new RegExp('branch=main&event='+event+'&head_sha=' + commit));
     assert.ok(!path.includes('status=completed'));
   }
   assert.deepEqual([evidence.ci, evidence.infrastructure, evidence.audit, evidence.secretScanning, evidence.releaseChecks], ['passed', 'passed', 'passed', 'passed', 'passed']);
@@ -80,4 +89,44 @@ test('secret scanning failure or pending status blocks release checks', async ()
 
 test('GitHub rate limits are not reported as passing evidence', async () => {
   await assert.rejects(fetchReadinessCi(async () => new Response(null, { status: 429 })));
+});
+
+
+test('runtime and manual gate are independently verified on the same SHA and attempt', async()=>{
+  const paths=[];
+  const result=await fetchReadinessCi(fixture({paths}));
+  assert.equal(result.runtime.status,'passed');
+  assert.equal(result.gate.status,'passed');
+  assert.match(result.gate.url,/runs\/45$/);
+  assert.ok(paths.some(p=>p.includes('/runs/44/attempts/2/jobs?')));
+  assert.ok(paths.some(p=>p.includes('/runs/45/attempts/1/jobs?')));
+});
+test('absent manual gate never inherits base CI pass',async()=>{
+  const result=await fetchReadinessCi(fixture({gateRuns:[]}));
+  assert.equal(result.releaseChecks,'passed');
+  assert.equal(result.gate.status,'not-verified');
+  assert.equal(result.gate.url,null);
+});
+for(const [name,patch,expected] of [
+  ['pending',{gateRuns:[{...gateRun,status:'queued',conclusion:null}]},'pending'],
+  ['failed',{gateRuns:[{...gateRun,conclusion:'failure'}]},'failed'],
+  ['PR event',{gateRuns:[{...gateRun,event:'pull_request'}]},'not-verified'],
+  ['old SHA',{gateRuns:[{...gateRun,head_sha:'b'.repeat(40)}]},'not-verified'],
+  ['missing attempt',{gateRuns:[{...gateRun,run_attempt:undefined}]},'not-verified'],
+  ['missing job',{gateJobs:[]},'not-verified'],
+  ['duplicate job',{gateJobs:[gateJob,gateJob]},'not-verified'],
+  ['incomplete job list',{gateTotal:2},'not-verified'],
+  ['skipped verifier',{gateJobs:[{...gateJob,conclusion:'skipped'}]},'not-verified'],
+  ['missing verification step',{gateJobs:[{...gateJob,steps:[]}]},'not-verified'],
+  ['skipped verification step',{gateJobs:[{...gateJob,steps:[{...gateJob.steps[0],conclusion:'skipped'}]}]},'not-verified'],
+]){
+  test('manual gate '+name+' does not report pass',async()=>{
+    const result=await fetchReadinessCi(fixture(patch));
+    assert.equal(result.gate.status,expected);
+    assert.equal(result.releaseChecks,'passed');
+  });
+}
+test('missing runtime exercise is not verified',async()=>{
+  const result=await fetchReadinessCi(fixture({runtimeJobs:[{...runtimeJob,steps:[]}]}));
+  assert.equal(result.runtime.status,'not-verified');
 });
