@@ -94,6 +94,35 @@ services:
         $output | Write-Output
         if (($output -join ' ') -notmatch 'RESTORE VERIFIED:') { throw 'Restore success was not reported.' }
 
+        # Optional real encrypted database restore, enabled in the DR workflow.
+        if ($env:CI_ENCRYPTED_BACKUP_DRILL -eq 'disposable-fixture-only') {
+            $encryptedDir = Join-Path $work 'encrypted'
+            $decryptedDir = Join-Path $work 'decrypted'
+            New-Item -ItemType Directory -Path $encryptedDir, $decryptedDir | Out-Null
+            & chmod 700 $encryptedDir $decryptedDir
+            if ($LASTEXITCODE -ne 0) { throw 'Private fixture directory setup failed.' }
+            $identity = Join-Path $encryptedDir 'identity.txt'
+            & age-keygen -o $identity 2>$null
+            if ($LASTEXITCODE -ne 0) { throw 'Fixture key generation failed.' }
+            $recipient = (& age-keygen -y $identity).Trim()
+            if ($LASTEXITCODE -ne 0) { throw 'Fixture recipient derivation failed.' }
+            $crypto = Join-Path $PSScriptRoot 'encrypted-backup.py'
+            $cipher = Join-Path $encryptedDir 'fixture.dump.age'
+            $plain = Join-Path $decryptedDir 'fixture.dump'
+            & python3 $crypto $archive.FullName $cipher --recipient $recipient
+            if ($LASTEXITCODE -ne 0) { throw 'Fixture encryption failed.' }
+            & python3 $crypto $cipher $plain --identity $identity
+            if ($LASTEXITCODE -ne 0) { throw 'Fixture decryption failed.' }
+            if ((Get-FileHash -LiteralPath $plain).Hash -ne (Get-FileHash -LiteralPath $archive.FullName).Hash) {
+                throw 'Decrypted fixture differs from original.'
+            }
+            Invoke-TestDocker compose cp $plain postgres:/tmp/ci-encrypted.dump
+            Invoke-TestDocker compose exec -T postgres createdb -U postgres ci_encrypted
+            Invoke-TestDocker compose exec -T postgres pg_restore --exit-on-error --no-owner --no-acl -U postgres -d ci_encrypted /tmp/ci-encrypted.dump
+            Assert-FixtureValue -Database ci_encrypted
+            Write-Output 'ENCRYPTED BACKUP RESTORE: PASS (disposable fixture)'
+        }
+
         # Independently inspect a restored fixture row and its pgvector value.
         Invoke-TestDocker compose cp $archive.FullName postgres:/tmp/ci-roundtrip.dump
         Invoke-TestDocker compose exec -T postgres createdb -U postgres ci_roundtrip
