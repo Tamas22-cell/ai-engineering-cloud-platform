@@ -30,6 +30,8 @@ A standalone engineering portfolio project by Tamas Nemeth.
 | [Disaster Recovery](docs/DISASTER_RECOVERY.md) | Backup and recovery |
 | [Changelog](CHANGELOG.md) | Platform development milestones |
 | [Production Readiness](docs/PRODUCTION_READINESS.md) | Release gates and verification status |
+| [Engineering Handoff](docs/RC_ENGINEERING_HANDOFF.md) | Verified December 23 milestones and outstanding production checks |
+| [Release Gate v2](docs/RELEASE_GATE_V2.md) | Exact-commit six-workflow evidence procedure |
 | [Monitoring](monitoring/README.md) | Observability configuration |
 | [Kubernetes](k8s/README.md) | Kubernetes deployment |
 | [GPU Worker](backend/gpu_worker/README.md) | LoRA and QLoRA workflows |
