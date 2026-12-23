@@ -5,7 +5,6 @@ import os
 from pathlib import Path
 import secrets
 import subprocess
-import time
 from urllib.parse import quote
 
 def require(condition, message):
@@ -49,6 +48,7 @@ def check(name, passed):
 def exec_service(service, command):
     return run(["exec", "-T", service, "sh", "-ec", command])
 
+started = False
 try:
     # Validate that the selected model has no pre-existing/external volumes.
     model = run(["config", "--format", "json"])
@@ -64,6 +64,15 @@ try:
         require(not config["services"][service].get("container_name"), "Fixed container name refused")
         require(all(v.get("type") == "volume" for v in config["services"][service].get("volumes", [])),
                 "Host mount refused")
+    # Refuse even a randomly named project if it already exists.
+    existing = run(["ps", "-aq"])
+    require(existing.returncode == 0 and not existing.stdout.strip(), "Existing Compose project refused")
+    for kind in ("volume", "network"):
+        listed = subprocess.run(["docker", kind, "ls", "-q", "--filter",
+                                 "label=com.docker.compose.project=" + project],
+                                capture_output=True, text=True, timeout=30)
+        require(listed.returncode == 0 and not listed.stdout.strip(), "Existing project resource refused")
+    started = True
     require(run(["up", "-d", "--wait", "--wait-timeout", "120", "postgres", "redis"], timeout=240).returncode == 0,
             "Data services failed to become healthy")
     # TCP, not local peer/trust authentication.
@@ -90,10 +99,22 @@ try:
           and exec_service("redis", 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --raw GET ci-auth-check').stdout.strip() == "ok")
     report["status"] = "PASSED"
 finally:
-    cleanup = run(["down", "--volumes", "--remove-orphans"], timeout=120)
-    report["cleanup_verified"] = cleanup.returncode == 0
-    if cleanup.returncode != 0:
-        report["status"] = "FAILED"
-    out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    require(cleanup.returncode == 0, "Disposable Compose cleanup failed")
+    cleanup_ok = False
+    try:
+        if started:
+            cleanup = run(["down", "--volumes", "--remove-orphans"], timeout=120)
+            cleanup_ok = cleanup.returncode == 0
+            for kind in ("container", "volume", "network"):
+                command = ["docker", kind, "ls", "-q"]
+                if kind == "container":
+                    command.append("-a")
+                command += ["--filter", "label=com.docker.compose.project=" + project]
+                remaining = subprocess.run(command, capture_output=True, text=True, timeout=30)
+                cleanup_ok = cleanup_ok and remaining.returncode == 0 and not remaining.stdout.strip()
+    finally:
+        report["cleanup_verified"] = cleanup_ok
+        if not cleanup_ok:
+            report["status"] = "FAILED"
+        out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    require(cleanup_ok, "Disposable Compose cleanup not verified")
 print("DATABASE AUTH RUNTIME: PASS (disposable CI only)")
