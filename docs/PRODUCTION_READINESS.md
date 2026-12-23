@@ -2,7 +2,7 @@
 
 ## Release Candidate v1.0
 
-Assessment date: 2026-12-20
+Assessment date: 2026-12-23 (engineering evidence update; production certification pending)
 
 ## 1. Monitoring and Observability
 
@@ -261,9 +261,9 @@ Alembic revision `f193ac7e042b` adopts the four existing agent persistence table
 
 ### Manual release evidence runbook
 
-1. Freeze the intended main SHA. CI, Secret Scanning and Kubernetes Runtime Validation run on main pushes. Run Kubernetes Rollback Validation and Disaster Recovery Validation manually on main if matching evidence is absent. A scheduled run may count only when its SHA matches the intended release.
-2. Wait for all five workflows to complete successfully on that same SHA. Do not substitute PR results or evidence from an older commit.
-3. Dispatch Release Gate on main. The hardened verifier checks the newest eligible run for each workflow, all eleven required jobs, and the actual scanning/recovery exercise steps where specified. It rejects missing, skipped, pending, failed, duplicate or incomplete evidence. If an attempt omits jobs after a partial rerun, rerun the entire workflow.
+1. Freeze the intended main SHA. CI, Secret Scanning and Kubernetes Runtime Validation run on main pushes. Run Kubernetes Rollback Validation, Disaster Recovery Validation and Backend Container Runtime manually on main if matching evidence is absent. A scheduled run may count only when its SHA matches the intended release.
+2. Wait for all six workflows to complete successfully on that same SHA. Do not substitute PR results or evidence from an older commit.
+3. Dispatch Release Gate on main. The hardened verifier checks the newest eligible run for each workflow, all twelve required jobs, and the actual scanning/recovery exercise steps where specified. It rejects missing, skipped, pending, failed, duplicate or incomplete evidence. If an attempt omits jobs after a partial rerun, rerun the entire workflow.
 4. Save the JSON report and the linked run IDs. The report is a timestamped automated evidence snapshot, not an immutable attestation or production approval. A changed main SHA requires fresh evidence. See [Actions](https://github.com/Tamas22-cell/ai-engineering-cloud-platform/actions).
 5. Separately complete the operational checklist and obtain the release approval before publishing a stable tag. Direct GitHub release creation is not prevented by this manual workflow.
 
@@ -320,7 +320,7 @@ The `scripts/encrypted-backup.py` utility uses native age X25519 public-key encr
 
 ## Backend non-root container contract (2026-12-23)
 
-Backend image and production Compose, Kubernetes and Terraform specify UID/GID 10001. The image includes a dedicated writable home and standard temporary directory, keeps application source owned by root, and disables Python bytecode writes. Existing privilege escalation, capabilities and seccomp restrictions remain. The actual image CI builds the backend and checks its default user, filesystem permissions and HTTP liveness without external network access; the Kubernetes synthetic drill checks process UID/GID and existing security state. Development bind mounts may need compatible read permissions; optional local artifact paths must be writable by the application user. No live deployment, migration, mounted-volume ownership changes, read-only root filesystem or full provider inference test performed. Existing production images must be rebuilt before applying the deployment policy. The separate Backend Container Runtime workflow is an additional check; it is not yet incorporated into the release gate.
+Backend image and production Compose, Kubernetes and Terraform specify UID/GID 10001. The image includes a dedicated writable home and standard temporary directory, keeps application source owned by root, and disables Python bytecode writes. Existing privilege escalation, capabilities and seccomp restrictions remain. The actual image CI builds the backend and checks its default user, filesystem permissions and HTTP liveness without external network access; the Kubernetes synthetic drill checks process UID/GID and existing security state. Development bind mounts may need compatible read permissions; optional local artifact paths must be writable by the application user. No live deployment, migration, mounted-volume ownership changes, read-only root filesystem or full provider inference test performed. Existing production images must be rebuilt before applying the deployment policy. The Backend Container Runtime workflow is required by the expanded release gate (PR #216).
 
 ## CI dependency caching and PR concurrency (2026-12-23)
 
@@ -333,3 +333,7 @@ The existing disposable MLOps CI drill now exercises 300 authenticated active-ve
 ## Recovery objective measurement (2026-12-23)
 
 The disposable encrypted PostgreSQL fixture now measures a conservative elapsed age of a pre-backup committed marker at a simulated recovery cutoff, and monotonic elapsed time from decryption through verified restore. It inserts a separate committed row after the backup, confirms both source rows exist, and verifies that the restored archive contains only the original row with its expected vector. The DR artifact `recovery-objectives-results.json` records both timings and the observed one-row post-backup loss in the fixture. The workflow fails if this evidence is missing. This is a bounded recovery experiment using synthetic data, not a production incident: source remains online, the archive is local, infrastructure provisioning, off-site fetch, failover, application recovery and real backup cadence are excluded. The marker age is an upper bound for the deliberately chosen pre-backup marker, not a measured production RPO or guaranteed RTO. Production recovery objectives remain open until validated on the intended environment.
+
+## Engineering handoff — 2026-12-23
+
+The eight-point engineering workstream is documented in [RC_ENGINEERING_HANDOFF.md](RC_ENGINEERING_HANDOFF.md). The seven implementation PRs #210–#216 are merged; the eighth item is this documentation reconciliation. The automated release gate is defined in [RELEASE_GATE_V2.md](RELEASE_GATE_V2.md). All 18 outstanding operational checks and both release decisions above remain open; historical local and disposable CI results are not production certification. The release candidate remains the release status until exact-main evidence and separate operational approval are recorded.
