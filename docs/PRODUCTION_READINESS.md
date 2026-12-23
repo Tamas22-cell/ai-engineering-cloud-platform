@@ -248,3 +248,23 @@ SQLAlchemy cursor hooks record a Prometheus duration histogram with success/erro
 ### Agent persistence schema reliability
 
 Alembic revision `f193ac7e042b` adopts the four existing agent persistence tables without dropping data, retains prompt version uniqueness, and adds owner/time indexes for workflow runs and approvals. Production and other deployed environments must apply migrations before serving agent traffic. Request-time agent DDL is disabled in those environments; the legacy local/development bootstrap remains for compatibility. CI verifies the migrated schema and exercises agent workflows with runtime DDL rejected. Downgrade removes only the two newly introduced indexes, preserving tables used by earlier releases. Existing incompatible hand-modified tables are not automatically repaired. Index creation can take locks; review backups and deploy sequencing before applying to a busy database. No live database migration or production performance measurement was performed.
+
+
+## CI stabilization and recovery evidence (2026-12-22–23)
+
+- PR #179: production smoke tolerates bounded Render cold starts while dependency and authorization checks remain strict; an earlier scheduled run failed during startup. This is not an uptime guarantee.
+- PR #180: DevOps adds read-only production-smoke evidence with timestamp, commit and run link. Isolated browser/fixture tests are not live-account tests.
+- PR #181: Kubernetes schema validation stays in normal CI (4–6 seconds in subsequent PR jobs); HPA/PDB runtime is separate and runs on main pushes and relevant PRs. Runtime validation passed in 12m59s on PR #181. Job timing is not whole-PR wall time.
+- PR #182: the first isolated rollback drill failed while waiting on all pods, including the retiring revision. The corrected test checks the restored deployment generation, available replica, Ready v1 pod and actual v1 marker. The final rollback job passed in 1m58s. This is a synthetic workload; no production rollback or data-loss guarantee.
+- PR #183: weekly isolated PostgreSQL backup/restore validation (Sunday 03:30 UTC) and a JSON duration report were added. The PR job passed in 35s. This is a test schedule, not scheduled production backups, and total job time is not measured production RTO.
+- PR #184: the five-workflow manual release gate was merged on 2026-12-23 after CI and Secret Scanning passed and Vercel reported success. Merge commit: `1f5d7d89650dcf6935850285ba9e1a93fe24bfc8`. It does not publish releases or enforce branch/tag protection.
+
+### Manual release evidence runbook
+
+1. Freeze the intended main SHA. CI, Secret Scanning and Kubernetes Runtime Validation run on main pushes. Run Kubernetes Rollback Validation and Disaster Recovery Validation manually on main if matching evidence is absent. A scheduled run may count only when its SHA matches the intended release.
+2. Wait for all five workflows to complete successfully on that same SHA. Do not substitute PR results or evidence from an older commit.
+3. Dispatch Release Gate on main. The hardened verifier checks the newest eligible run for each workflow, all eleven required jobs, and the actual scanning/recovery exercise steps where specified. It rejects missing, skipped, pending, failed, duplicate or incomplete evidence. If an attempt omits jobs after a partial rerun, rerun the entire workflow.
+4. Save the JSON report and the linked run IDs. The report is a timestamped automated evidence snapshot, not an immutable attestation or production approval. A changed main SHA requires fresh evidence. See [Actions](https://github.com/Tamas22-cell/ai-engineering-cloud-platform/actions).
+5. Separately complete the operational checklist and obtain the release approval before publishing a stable tag. Direct GitHub release creation is not prevented by this manual workflow.
+
+The checklist above deliberately retains the 18 outstanding operational items and two final release gates. In particular, live autoscaling and rollback, production backup scheduling, encrypted off-site storage, production restore and measured RPO/RTO remain open. No new paid service, external provider request, real backup, production release, or production configuration change is authorized by the offline release evidence tests.
