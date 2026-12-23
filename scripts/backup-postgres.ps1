@@ -25,9 +25,12 @@ try {
     New-Item -ItemType Directory -Force -Path $directory | Out-Null
     Invoke-DockerChecked compose exec -T postgres pg_dump -U postgres -d aiplatform -Fc -f $remote | Out-Null
     Invoke-DockerChecked compose exec -T postgres pg_restore --list $remote | Out-Null
+    $remoteDigest = ((Invoke-DockerChecked compose exec -T postgres sha256sum -- $remote) -join "").Trim() -split "\s+"
+    if ($remoteDigest[0] -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid container backup checksum.' }
     Invoke-DockerChecked compose cp "postgres:$remote" $partial | Out-Null
     if ((Get-Item -LiteralPath $partial).Length -le 0) { throw 'Empty backup file.' }
     $hash = (Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($hash -ne $remoteDigest[0]) { throw 'Backup transfer SHA-256 mismatch; archive refused.' }
     "$hash  $name" | Set-Content -LiteralPath $checksumPartial -Encoding ascii
     Move-Item -LiteralPath $partial -Destination $target
     Move-Item -LiteralPath $checksumPartial -Destination $checksum

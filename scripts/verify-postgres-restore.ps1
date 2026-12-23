@@ -27,6 +27,10 @@ function Invoke-DockerChecked {
 Push-Location $root
 try {
     Invoke-DockerChecked compose cp $archive.FullName "postgres:$remote" | Out-Null
+    $remoteDigest = ((Invoke-DockerChecked compose exec -T postgres sha256sum -- $remote) -join "").Trim() -split "\s+"
+    if ($remoteDigest[0] -notmatch '^[a-fA-F0-9]{64}$' -or $remoteDigest[0] -ne $actual) {
+        throw 'Restore transfer SHA-256 mismatch; restore refused.'
+    }
     Invoke-DockerChecked compose exec -T postgres pg_restore --list $remote | Out-Null
     Invoke-DockerChecked compose exec -T postgres createdb -U postgres $db | Out-Null
     $created = $true
