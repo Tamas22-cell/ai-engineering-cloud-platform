@@ -87,8 +87,15 @@ class Settings(BaseSettings):
     def validate_production_security(self):
         if self.environment.lower() in {"production", "prod"}:
             if (
-                self.secret_key == "dev-secret-change-me-in-production"
-                or len(self.secret_key) < 32
+                len(self.secret_key) < 32
+                or self.secret_key != self.secret_key.strip()
+                or any(c.isspace() or not c.isprintable() for c in self.secret_key)
+                or len(set(self.secret_key)) < 8
+                or self.secret_key.casefold().startswith(("dev-secret", "change-me", "changeme", "replace-me"))
+                or any(
+                    self.secret_key == (self.secret_key[:period] * ((len(self.secret_key) + period - 1) // period))[:len(self.secret_key)]
+                    for period in range(1, min(16, len(self.secret_key) // 2) + 1)
+                )
             ):
                 raise ValueError("Production SECRET_KEY must be a strong, unique secret")
             if self.algorithm != "HS256":
