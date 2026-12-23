@@ -8,9 +8,9 @@
     ports: !reset []
     environment:
       REDIS_PASSWORD: ${PROD_REDIS_PASSWORD:?Set a dedicated production Redis password}
-    command: ["sh", "-ec", "exec redis-server --requirepass \"$REDIS_PASSWORD\""]
+    command: ["sh", "-ec", "exec redis-server --requirepass \"$$REDIS_PASSWORD\""]
     healthcheck:
-      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
   backend:
     # Local reverse proxy or host client; no public bind by default.
     ports: !override
