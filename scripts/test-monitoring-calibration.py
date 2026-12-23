@@ -105,5 +105,48 @@ class CalibrationTests(unittest.TestCase):
             parse(p,0,60)
 
 
+    def test_reject_nonstring_sample_values(self):
+        for value in (True, False, 1, None, [], {}, " 1", "1 ", ""):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                parse({"status":"success","data":{"resultType":"matrix","result":[{"values":[[0,value]]}]}},0,60)
+
+    def test_reject_malformed_matrix(self):
+        for rows in ({}, "invalid", [None], [{"values":{}}], [{"values":[[0]]}], [{"values":[{"stamp":0}]}]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                parse({"status":"success","data":{"resultType":"matrix","result":rows}},0,60)
+
+    def test_reject_info_annotation(self):
+        with self.assertRaises(ValueError):
+            parse({"status":"success","infos":["partial aggregation"],"data":{"resultType":"matrix","result":[]}},0,60)
+
+    def test_reject_ambiguous_json(self):
+        for raw in ('{"status":"error","status":"success"}','{"value":NaN}','{"value":Infinity}'):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                mod["strict_json"](raw)
+
+    def test_reject_invalid_observation_windows(self):
+        for start,end in ((60,0),(0,61),(-60,60),(0,169*3600),(False,60),(0,60.0)):
+            with self.subTest(start=start,end=end), self.assertRaises(ValueError):
+                report({},start,end)
+
+    def test_nonfinite_strings_are_missing_not_zero(self):
+        p={"status":"success","data":{"resultType":"matrix","result":[{"values":[[0,"+Inf"],[60,"-Inf"],[120,"NaN"]]}]}}
+        self.assertEqual(parse(p,0,120),{0:None,60:None,120:None})
+
+    def test_boolean_measurement_is_not_healthy_evidence(self):
+        s=self.fixture()
+        s["up"]={t:True for t in s["up"]}
+        result=report(s,0,1440*60)
+        self.assertEqual(result["healthy_samples"],0)
+        self.assertTrue(all(x["review_status"]=="insufficient_evidence" for x in result["metrics"].values()))
+
+    def test_even_sample_median_stays_finite(self):
+        s=self.fixture()
+        s["ram_bytes"]={0:1e308,60:1e308}
+        result=report(s,0,1440*60)
+        self.assertEqual(result["metrics"]["ram_bytes"]["p50"],1e308)
+        self.assertEqual(result["metrics"]["ram_bytes"]["review_status"],"insufficient_evidence")
+
+
 if __name__ == "__main__":
     unittest.main()
