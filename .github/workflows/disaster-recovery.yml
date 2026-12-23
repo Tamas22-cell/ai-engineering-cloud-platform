@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - 'scripts/*backup*.ps1'
+      - 'scripts/*backup*.py'
       - 'scripts/*restore*.ps1'
       - '.github/workflows/disaster-recovery.yml'
       - 'docker-compose*.yml'
@@ -26,8 +27,19 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Install age encryption tool
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends age
+          age --version
+
+      - name: Validate encrypted archive round-trip
+        run: python3 scripts/test-encrypted-backup.py
+
       - name: Validate backup and restore
         shell: pwsh
+        env:
+          CI_ENCRYPTED_BACKUP_DRILL: disposable-fixture-only
         run: |
           $ErrorActionPreference = 'Stop'
           $timer = [System.Diagnostics.Stopwatch]::StartNew()
