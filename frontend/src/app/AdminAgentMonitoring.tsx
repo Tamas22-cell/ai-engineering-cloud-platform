@@ -1,7 +1,7 @@
 ﻿"use client";
 
 import { useEffect, useState, useRef } from "react";
-import { monitoringCards } from "./monitoringCards.mjs";
+import { monitoringCards, parseMonitoringMetrics } from "./monitoringCards.mjs";
 
 type Run = {
   timestamp: number;
@@ -42,7 +42,7 @@ export default function AdminAgentMonitoring({ accessToken }: { accessToken: str
       });
       if (response.status === 401 || response.status === 403) throw new Error("Administrator access required. Sign in again if the session expired.");
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const data = await response.json() as Metrics;
+      const data = parseMonitoringMetrics(await response.json());
       if (pending.current === controller) setMetrics(data);
     } catch (err) {
       if (pending.current === controller) {
