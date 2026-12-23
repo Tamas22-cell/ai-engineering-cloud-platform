@@ -96,9 +96,14 @@ async def integration_health() -> dict[str, str]:
             socket_connect_timeout=2,
             socket_timeout=2,
         )
+        async def confirmed_ping():
+            if await client.ping() is not True:
+                raise redis.ConnectionError("Redis PING not confirmed")
+            return True
+
         await redis_breaker.call(
             lambda: retry_async(
-                client.ping,
+                confirmed_ping,
                 retry_on=(
                     redis.ConnectionError,
                     redis.TimeoutError,
@@ -120,7 +125,7 @@ async def integration_health() -> dict[str, str]:
                 pass
 
     langfuse_configured = bool(
-        os.getenv("LANGFUSE_PUBLIC_KEY") and os.getenv("LANGFUSE_SECRET_KEY")
+        os.getenv("LANGFUSE_PUBLIC_KEY", "").strip() and os.getenv("LANGFUSE_SECRET_KEY", "").strip()
     )
     return {
         "redis": redis_status,
