@@ -1,5 +1,13 @@
 ﻿services:
+  # Data services remain reachable over the Compose network only.
+  postgres:
+    ports: !reset []
+  redis:
+    ports: !reset []
   backend:
+    # Local reverse proxy or host client; no public bind by default.
+    ports: !override
+      - "127.0.0.1:8000:8000"
     privileged: false
     cap_drop:
       - ALL
