@@ -29,6 +29,7 @@ export default function HumanApprovalPanel({ request }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [output, setOutput] = useState("");
+  const [outcome, setOutcome] = useState<"success" | "degraded" | "unknown">("unknown");
   const [loaded, setLoaded] = useState(false);
   const [checkedAt, setCheckedAt] = useState(0);
   const inFlight = useRef(false);
@@ -70,7 +71,7 @@ export default function HumanApprovalPanel({ request }: Props) {
     inFlight.current = true;
     setBusy(true);
     setError("");
-    if (path === "/approvals/execute") setOutput("");
+    if (path === "/approvals/execute") { setOutput(""); setOutcome("unknown"); }
 
     try {
       const response = await request(path, {
@@ -84,6 +85,8 @@ export default function HumanApprovalPanel({ request }: Props) {
       const result = response;
 
       if (path === "/approvals/execute") {
+        const status = result.workflow?.execution_status;
+        setOutcome(status === "success" || status === "degraded" ? status : "unknown");
         setOutput(
           result.workflow?.final_answer ||
           JSON.stringify(result, null, 2)
@@ -97,6 +100,10 @@ export default function HumanApprovalPanel({ request }: Props) {
       await refresh();
 
     } catch (err) {
+      if (path === "/approvals/execute") {
+        // Execution failure may still have consumed the single-use approval.
+        try { await refresh(); } catch { /* refresh clears stale records */ }
+      }
       setError(
         err instanceof Error
           ? err.message
@@ -293,9 +300,9 @@ export default function HumanApprovalPanel({ request }: Props) {
       </div>
 
       {output && (
-        <div className="rounded-lg border border-emerald-500/30 bg-black/30 p-4">
-          <h4 className="mb-3 font-semibold text-emerald-400">
-            Agent Execution Result
+        <div className={`rounded-lg border bg-black/30 p-4 ${outcome === "success" ? "border-emerald-500/30" : "border-amber-500/30"}`}>
+          <h4 className={`mb-3 font-semibold ${outcome === "success" ? "text-emerald-400" : "text-amber-400"}`}>
+            Agent Execution Result · {outcome === "success" ? "SUCCESS" : outcome === "degraded" ? "DEGRADED — partial or fallback result" : "Outcome unverified"}
           </h4>
           <div className="whitespace-pre-wrap text-sm text-slate-200">
             {output}
