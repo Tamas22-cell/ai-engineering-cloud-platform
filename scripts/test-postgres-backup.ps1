@@ -2,6 +2,17 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
+# Parse all scripts before creating disposable Docker resources.
+foreach ($scriptName in @('backup-postgres.ps1', 'verify-postgres-restore.ps1', 'run-local-backup.ps1')) {
+    $tokens = $null
+    $parseErrors = $null
+    $null = [System.Management.Automation.Language.Parser]::ParseFile(
+        (Join-Path $PSScriptRoot $scriptName), [ref]$tokens, [ref]$parseErrors)
+    if ($parseErrors.Count -gt 0) {
+        throw "PowerShell syntax validation failed for ${scriptName}: $($parseErrors[0].Message)"
+    }
+}
+
 $id = [Guid]::NewGuid().ToString('N')
 $project = "backup-ci-$id"
 $work = Join-Path ([IO.Path]::GetTempPath()) $project
