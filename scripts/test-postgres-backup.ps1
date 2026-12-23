@@ -117,7 +117,7 @@ services:
         # Simulate transfer corruption only inside this disposable Compose fixture.
         # The scoped wrapper delegates to the original Docker executable.
         & {
-            $dockerExecutable = (Get-Command docker -CommandType Application -ErrorAction Stop).Source
+            $dockerExecutable = (Get-Command docker -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
             function docker {
                 & $dockerExecutable @args
                 $code = $LASTEXITCODE
@@ -136,6 +136,7 @@ services:
                 $rejectedCopy = $true
             }
             if (-not $rejectedCopy) { throw 'Corrupted backup transfer was not rejected.' }
+            Write-Output 'BACKUP TRANSFER CORRUPTION REJECTED'
         }
         if (@(Get-ChildItem -LiteralPath $backupDir -Filter '*.dump' -File).Count -ne 1 -or
             @(Get-ChildItem -LiteralPath $backupDir -Filter '*.sha256' -File).Count -ne 1) {
@@ -143,7 +144,7 @@ services:
         }
 
         & {
-            $dockerExecutable = (Get-Command docker -CommandType Application -ErrorAction Stop).Source
+            $dockerExecutable = (Get-Command docker -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
             function docker {
                 if ($args -contains 'createdb') { throw 'Corrupted restore must not create a database.' }
                 & $dockerExecutable @args
@@ -164,6 +165,7 @@ services:
                 $rejectedCopy = $true
             }
             if (-not $rejectedCopy) { throw 'Corrupted restore transfer was not rejected.' }
+            Write-Output 'RESTORE TRANSFER CORRUPTION REJECTED'
         }
         Assert-FixtureValue -Database aiplatform
         $left = Invoke-TestDocker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -Atc "SELECT count(*) FROM pg_database WHERE datname LIKE 'aiplatform_verify_%';"
