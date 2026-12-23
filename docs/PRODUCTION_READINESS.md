@@ -281,3 +281,7 @@ Legacy PR #82 is superseded in scope by the current hybrid/lexical/graph retriev
 ## Backup transfer integrity (2026-12-23)
 
 Local backup and isolated restore helpers compare SHA-256 on both sides of Docker Compose archive transfers, before publishing a backup or creating the temporary restore database. The disposable CI fixture exercises both directions with deliberate transfer corruption, requiring refusal and cleanup while preserving the original fixture data. This requires sha256sum in the PostgreSQL container. A checksum is not an authenticity signature, encryption or proof of production recovery. No production backup, schedule or off-site storage is configured by this change.
+
+## Cloud deployment contract (2026-12-23)
+
+The Kubernetes YAML now matches Terraform's explicit internal ClusterIP service and disabled service-link environment injection. Seven additional mocked Terraform plan assertions cover service-account token isolation, service links, rolling-update availability, revision retention, rollout timing, health probe paths, Service routing and CPU/memory HPA targets and stabilization windows. These assertions complement the existing autoscaling and PDB plan checks. They do not prove actual memory-driven scaling, availability of a managed cluster, or production workload recovery. No Terraform apply, real cluster operation or resource provisioning was performed.
