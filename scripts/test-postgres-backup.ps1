@@ -103,6 +103,58 @@ services:
             $rejected = $true
         }
         if (-not $rejected) { throw 'Tampered archive was not rejected.' }
+        # Simulate transfer corruption only inside this disposable Compose fixture.
+        # The scoped wrapper delegates to the original Docker executable.
+        & {
+            $dockerExecutable = (Get-Command docker -CommandType Application -ErrorAction Stop).Source
+            function docker {
+                & $dockerExecutable @args
+                $code = $LASTEXITCODE
+                if ($code -eq 0 -and $args.Count -eq 4 -and $args[0] -eq 'compose' -and $args[1] -eq 'cp') {
+                    if ($args[2] -match '^postgres:/tmp/aiplatform-.*\.dump$' -and $args[3] -like '*.partial') {
+                        [IO.File]::AppendAllText($args[3], 'transfer-corruption')
+                    }
+                }
+                $global:LASTEXITCODE = $code
+            }
+            $rejectedCopy = $false
+            try {
+                & (Join-Path $work 'scripts/backup-postgres.ps1') -BackupDirectory $backupDir
+            } catch {
+                if ($_.Exception.Message -notmatch 'Backup transfer SHA-256 mismatch') { throw }
+                $rejectedCopy = $true
+            }
+            if (-not $rejectedCopy) { throw 'Corrupted backup transfer was not rejected.' }
+        }
+        if (@(Get-ChildItem -LiteralPath $backupDir -Filter '*.dump' -File).Count -ne 1 -or
+            @(Get-ChildItem -LiteralPath $backupDir -Filter '*.sha256' -File).Count -ne 1) {
+            throw 'Rejected backup transfer published an archive or checksum.'
+        }
+
+        & {
+            $dockerExecutable = (Get-Command docker -CommandType Application -ErrorAction Stop).Source
+            function docker {
+                if ($args -contains 'createdb') { throw 'Corrupted restore must not create a database.' }
+                & $dockerExecutable @args
+                $code = $LASTEXITCODE
+                if ($code -eq 0 -and $args.Count -eq 4 -and $args[0] -eq 'compose' -and $args[1] -eq 'cp' -and
+                    $args[3] -match '^postgres:/tmp/restore-[a-f0-9]{32}\.dump$') {
+                    $remoteCopy = $args[3].Substring('postgres:'.Length)
+                    & $dockerExecutable compose exec -T postgres sh -c 'printf corruption >> "$1"' sh $remoteCopy
+                    $code = $LASTEXITCODE
+                }
+                $global:LASTEXITCODE = $code
+            }
+            $rejectedCopy = $false
+            try {
+                & (Join-Path $work 'scripts/verify-postgres-restore.ps1') -BackupPath $archive.FullName
+            } catch {
+                if ($_.Exception.Message -notmatch 'Restore transfer SHA-256 mismatch') { throw }
+                $rejectedCopy = $true
+            }
+            if (-not $rejectedCopy) { throw 'Corrupted restore transfer was not rejected.' }
+        }
+        Assert-FixtureValue -Database aiplatform
         $left = Invoke-TestDocker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -Atc "SELECT count(*) FROM pg_database WHERE datname LIKE 'aiplatform_verify_%';"
         if (($left -join '').Trim() -ne '0') { throw 'Temporary restore database was not removed.' }
         if (@(Get-ChildItem -LiteralPath $backupDir -Filter '*.partial').Count -ne 0) {
