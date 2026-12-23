@@ -32,7 +32,8 @@ class ModelMetrics:
     def __post_init__(self):
         for name, value in asdict(self).items():
             if not finite_number(value):
-                raise DriftValidationError(f"{name} must be finite")
+                raise DriftValidationError(f"{name} must be a finite number")
+            object.__setattr__(self, name, float(value))
 
         for name in (
             "faithfulness",
@@ -58,10 +59,11 @@ class DriftThresholds:
 
     def __post_init__(self):
         for name, value in asdict(self).items():
-            if not finite_number(value) or value <= 0 or not isfinite(value * 100):
+            if not finite_number(value) or value <= 0 or not isfinite(float(value) * 100):
                 raise DriftValidationError(
                     f"Invalid threshold: {name}"
                 )
+            object.__setattr__(self, name, float(value))
 
 
 @dataclass
