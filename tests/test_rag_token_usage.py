@@ -18,6 +18,8 @@ async def test_generator_reports_actual_token_usage():
     )
     assert result["usage"] == {
         "model": "gpt-4.1-mini",
+        "provider": "openai",
+        "measured": True,
         "input_tokens": 120,
         "output_tokens": 30,
         "total_tokens": 150,
@@ -33,6 +35,7 @@ async def test_generator_handles_missing_usage_metadata():
         "Kérdés", [{"source": "test.pdf", "page": 1, "text": "Tény"}]
     )
     assert result["usage"]["total_tokens"] == 0
+    assert result["usage"]["measured"] is False
 
 
 @pytest.mark.asyncio

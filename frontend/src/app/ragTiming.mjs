@@ -7,6 +7,7 @@ export function ragStageSummary(timings){
  return {rows:rows.map(r=>({...r,share:r.ms===null||total===0?null:r.ms/total*100})),total:valid.length?total:null,measured:valid.length,slowest:max===null?[]:valid.filter(r=>r.ms===max).map(r=>r.label)};
 }
 export function tokenBreakdown(usage){
+ if(usage?.measured===false)return {input:null,output:null,total:null,consistent:null};
  const valid=v=>Number.isSafeInteger(v)&&v>=0;
  const input=valid(usage?.input_tokens)?usage.input_tokens:null;
  const output=valid(usage?.output_tokens)?usage.output_tokens:null;

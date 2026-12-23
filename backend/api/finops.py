@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.database import get_db
 from core.dependencies import get_current_user
 from core.rbac import require_role
+from core.token_accounting import configured_openai_rates
 
 router = APIRouter(prefix="/finops", tags=["FinOps"])
 logger = structlog.get_logger()
@@ -22,10 +23,7 @@ logger = structlog.get_logger()
 @router.get("/status")
 async def get_finops_status():
     """Expose non-sensitive configuration status so the UI can explain coverage before sign-in."""
-    pricing_configured = bool(
-        os.getenv("OPENAI_INPUT_USD_PER_1M")
-        and os.getenv("OPENAI_OUTPUT_USD_PER_1M")
-    )
+    pricing_configured = configured_openai_rates() is not None
     vercel_billing_configured = bool(
         os.getenv("VERCEL_ACCESS_TOKEN") and os.getenv("VERCEL_TEAM_ID")
     )
@@ -275,7 +273,7 @@ async def get_usage(user=Depends(get_current_user), db: AsyncSession = Depends(g
         daily = (await db.execute(text("""
             SELECT CAST(created_at AT TIME ZONE 'UTC' AS DATE) AS day,
                    COUNT(*) AS requests,
-                   COALESCE(SUM(input_tokens + output_tokens), 0) AS tokens,
+                   COALESCE(SUM(CAST(input_tokens AS BIGINT) + CAST(output_tokens AS BIGINT)), 0) AS tokens,
                    COALESCE(SUM(estimated_cost_usd), 0) AS priced_cost_usd,
                    COUNT(estimated_cost_usd) AS priced_requests
             FROM llm_usage_events
@@ -299,7 +297,7 @@ async def get_usage(user=Depends(get_current_user), db: AsyncSession = Depends(g
                 "priced_requests": int(row["priced_requests"]),
                 "estimated_cost_usd": str(Decimal(row["priced_cost_usd"])),
             } for row in daily],
-            "note": "Measured single-agent and multi-agent RAG answer-generation tokens only. Embeddings and provider invoices are shown separately in the admin cloud-billing view. Cost is an estimate and is omitted when token rates are not configured.",
+            "note": "Measured single-agent and multi-agent RAG answer-generation tokens only. Embeddings and provider invoices are shown separately in the admin cloud-billing view. Costs cover only priced requests; missing prices or token measurements are not evidence of zero cost. Historical provider labels may reflect the earlier OpenAI-only accounting implementation.",
         }
     except Exception as exc:
         await db.rollback()

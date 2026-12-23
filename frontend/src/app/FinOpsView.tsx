@@ -100,7 +100,7 @@ export default function FinOpsView({ auth, onNavigate }: { auth: Auth | null; on
       </div>
 
       <div className="grid gap-3 md:grid-cols-3">
-        <CoverageCard title="Measured usage" status="Active" detail="OpenAI tokens for single- and multi-agent RAG responses" tone="green" />
+        <CoverageCard title="Measured usage" status="Active" detail="Measured completion tokens for supported RAG providers" tone="green" />
         <CoverageCard title="Token costs" status={finopsStatus?.pricing_configured ? "Pricing active" : finopsStatus ? "Pricing setup required" : "Loading status"} detail="gpt-4.1-mini · based on standard OpenAI token pricing" tone={finopsStatus?.pricing_configured ? "green" : "amber"} />
         <CoverageCard title="Render invoices" status={finopsStatus?.render_billing_connected ? "Billing connected" : "Managed in Render"} detail={finopsStatus?.render_billing_connected ? "Render billing integration is connected." : "Official invoices are available in Render. Manual records are optional."} tone="green" />
       </div>
@@ -210,7 +210,7 @@ export default function FinOpsView({ auth, onNavigate }: { auth: Auth | null; on
           <Metric label="RAG requests" value={report.requests.toLocaleString()} />
           <Metric label="Bemeneti tokenek" value={report.input_tokens.toLocaleString()} />
           <Metric label="Kimeneti tokenek" value={report.output_tokens.toLocaleString()} />
-          <Metric label="Estimated priced cost" value={usd(report.estimated_cost_usd)} />
+          <Metric label="Estimated priced cost" value={report.priced_requests > 0 ? usd(report.estimated_cost_usd) : "Unavailable"} />
         </div>
         <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-300">
           Priced requests: {report.priced_requests} / {report.requests}. Costs can only be calculated when both token prices are configured. {report.note}

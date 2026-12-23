@@ -1,6 +1,5 @@
-﻿import os
 import logging
-from decimal import Decimal, InvalidOperation
+from core.token_accounting import measured_counts, estimate_openai_cost
 
 import httpx
 from openai import AsyncOpenAI
@@ -61,6 +60,7 @@ class RAGAnswerGenerator:
         else:
             model_name = "gpt-4.1-mini"
         input_tokens = output_tokens = 0
+        measured = False
         cost_usd = None
         with tracer.start_as_current_span("rag.llm.generate") as span:
             span.set_attribute("gen_ai.operation.name", "generate_content")
@@ -100,8 +100,7 @@ class RAGAnswerGenerator:
                         payload = response.json()
                     answer = payload["message"]["content"]
                     model_name = payload.get("model") or model_name
-                    input_tokens = int(payload.get("prompt_eval_count", 0) or 0)
-                    output_tokens = int(payload.get("eval_count", 0) or 0)
+                    input_tokens, output_tokens, measured = measured_counts(payload.get("prompt_eval_count"), payload.get("eval_count"))
                 except httpx.TimeoutException:
                     logger.warning("rag_ollama_timeout_using_extractive_fallback")
                     excerpts = "\n\n".join(
@@ -123,8 +122,7 @@ class RAGAnswerGenerator:
                 )
                 answer = response.choices[0].message.content or ""
                 usage = getattr(response, "usage", None)
-                input_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
-                output_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
+                input_tokens, output_tokens, measured = measured_counts(getattr(usage, "prompt_tokens", None), getattr(usage, "completion_tokens", None))
             else:
                 api_key = settings.openai_api_key
                 if not api_key and self.client is None:
@@ -137,29 +135,21 @@ class RAGAnswerGenerator:
                 )
                 answer = response.output_text
                 usage = getattr(response, "usage", None)
-                input_tokens = int(getattr(usage, "input_tokens", 0) or 0)
-                output_tokens = int(getattr(usage, "output_tokens", 0) or 0)
-                # Rates are configured in USD per million tokens, not hardcoded.
-                try:
-                    input_rate = os.getenv("OPENAI_INPUT_USD_PER_1M")
-                    output_rate = os.getenv("OPENAI_OUTPUT_USD_PER_1M")
-                    if input_rate is not None and output_rate is not None and usage is not None:
-                        input_price = Decimal(input_rate)
-                        output_price = Decimal(output_rate)
-                        if input_price < 0 or output_price < 0:
-                            raise ValueError("Negative token rate")
-                        cost_usd = str((Decimal(input_tokens) * input_price + Decimal(output_tokens) * output_price) / Decimal(1_000_000))
-                except (InvalidOperation, ValueError):
-                    cost_usd = None
+                input_tokens, output_tokens, measured = measured_counts(getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None))
+                if measured:
+                    cost_usd = estimate_openai_cost(input_tokens, output_tokens)
 
             span.set_attribute("gen_ai.response.model", model_name)
-            span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
-            span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
+            if measured:
+                span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
+                span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
 
         return {
             "answer": answer,
             "sources": sources,
             "usage": {
+                "provider": self.provider,
+                "measured": measured,
                 "model": model_name,
                 "input_tokens": input_tokens,
                 "output_tokens": output_tokens,
