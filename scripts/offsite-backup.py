@@ -97,6 +97,7 @@ def main():
         client = boto3.client("s3", endpoint_url=args.endpoint,
                               config=Config(connect_timeout=10, read_timeout=60,
                                             retries={"total_max_attempts": 2}))
+        validate_target(args.bucket, args.prefix, client.meta.endpoint_url)
         print(json.dumps(upload(client, args.archive, args.bucket, args.prefix)))
     except Exception:
         parser.exit(1, "Upload or verification failed; inspect target and local configuration. No remote deletion attempted.\n")
