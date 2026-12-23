@@ -32,6 +32,9 @@ spec:
           image: ghcr.io/REPLACE_OWNER/ai-engineering-cloud-platform:REPLACE_TAG
           imagePullPolicy: IfNotPresent
           securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
             privileged: false
             allowPrivilegeEscalation: false
             capabilities:
