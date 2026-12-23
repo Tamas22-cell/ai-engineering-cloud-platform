@@ -38,6 +38,8 @@ jobs:
 
       - name: Validate backup and restore
         shell: pwsh
+        env:
+          CI_ENCRYPTED_BACKUP_DRILL: disposable-fixture-only
         run: |
           $ErrorActionPreference = 'Stop'
           $timer = [System.Diagnostics.Stopwatch]::StartNew()
