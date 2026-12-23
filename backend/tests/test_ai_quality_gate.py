@@ -193,3 +193,60 @@ def test_cli_replaces_stale_pass_on_invalid_evidence(tmp_path,dataset_path,monke
     j.write_text("invalid",encoding="utf-8")
     assert run_quality_gate.main()==1
     assert json.loads(out.read_text())["status"]=="INVALID_EVIDENCE"
+
+
+@pytest.mark.parametrize("defect", ["list", "null", "benchmark_list", "metrics_list",
+                                    "duplicate_key", "nan", "wrong_evaluator",
+                                    "malformed_retrieval", "invalid_drop"])
+def test_cli_discards_stale_success_and_partial_evidence(tmp_path, dataset_path, monkeypatch, defect):
+    import run_quality_gate
+    retrieval, ragas, path = report_fixture(tmp_path, dataset_path)
+    r = tmp_path / "retrieval.json"
+    j = tmp_path / "ragas.json"
+    out = tmp_path / "gate.json"
+    base = tmp_path / "baseline.json"
+    r.write_text(json.dumps(retrieval), encoding="utf-8")
+    j.write_text(json.dumps(ragas), encoding="utf-8")
+    monkeypatch.setattr(run_quality_gate, "DATASET_PATH", dataset_path)
+    argv = ["run_quality_gate", "--retrieval", str(r), "--ragas", str(j),
+            "--input", str(path), "--output", str(out)]
+    monkeypatch.setattr("sys.argv", argv)
+    assert run_quality_gate.main() == 0
+    valid = json.loads(out.read_text())
+    baseline = json.loads(out.read_text())
+    if defect == "benchmark_list":
+        baseline["benchmark"] = []
+    elif defect == "metrics_list":
+        baseline["benchmark"]["metrics"] = []
+    elif defect == "wrong_evaluator":
+        baseline["benchmark"]["judge_provider"] = "different"
+    raw = json.dumps(baseline)
+    if defect == "list":
+        raw = "[]"
+    elif defect == "null":
+        raw = "null"
+    elif defect == "duplicate_key":
+        raw = raw[:-1] + ', "schema_version": 2}'
+    elif defect == "nan":
+        raw = raw[:-1] + ', "extra": NaN}'
+    elif defect == "malformed_retrieval":
+        r.write_text("[]", encoding="utf-8")
+    base.write_text(raw, encoding="utf-8")
+    argv += ["--baseline", str(base)]
+    if defect == "invalid_drop":
+        argv += ["--max-drop", "nan"]
+    assert valid["passed"] is True
+    assert run_quality_gate.main() == 1
+    assert json.loads(out.read_text()) == run_quality_gate.invalid_report()
+    assert not list(tmp_path.glob(".quality-gate-*.tmp"))
+
+
+def test_atomic_output_does_not_overwrite_predictable_partial_file(tmp_path):
+    from run_quality_gate import write_report
+    output = tmp_path / "gate.json"
+    protected = tmp_path / "gate.json.partial"
+    protected.write_text("keep this", encoding="utf-8")
+    write_report(output, {"passed": False})
+    assert protected.read_text() == "keep this"
+    assert json.loads(output.read_text()) == {"passed": False}
+    assert not list(tmp_path.glob(".quality-gate-*.tmp"))
