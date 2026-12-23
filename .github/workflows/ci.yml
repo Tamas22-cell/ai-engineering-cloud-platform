@@ -50,6 +50,18 @@ jobs:
           python3 scripts/test-compose-auth-contract.py
           docker compose -f docker-compose.yml -f docker-compose.prod.yml config --format json | python3 scripts/test-compose-network-contract.py --rendered
           docker compose -f docker-compose.yml -f docker-compose.prod.yml config --format json | python3 scripts/test-compose-auth-contract.py --rendered
+      - name: Exercise actual production Compose database authentication
+        timeout-minutes: 8
+        env:
+          CI_DATABASE_AUTH_DRILL: disposable-containers-only
+        run: python3 scripts/test-ci-database-auth.py
+      - name: Upload database authentication evidence
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: database-auth-runtime-results
+          path: database-auth-runtime-results.json
+          if-no-files-found: warn
       - name: Validate monitoring Compose configuration
         env:
           PROMETHEUS_TOKEN_FILE: /tmp/ci-monitoring-token
