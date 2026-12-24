@@ -90,13 +90,28 @@ def api_items(path, key, query=None):
     if not isinstance(pages, list) or not pages:
         raise EvidenceError(f"Missing API response: {key}")
     items = []
+    total = None
+    seen = set()
     for page in pages:
+        if not isinstance(page, dict):
+            raise EvidenceError(f"Invalid API page: {key}")
         rows = page.get(key)
-        if not isinstance(rows, list):
+        count = page.get("total_count")
+        if not isinstance(rows, list) or type(count) is not int or count < 0:
             raise EvidenceError(f"Invalid API response: {key}")
-        items.extend(rows)
-    total = pages[0].get("total_count")
-    if type(total) is not int or total != len(items):
+        if total is None:
+            total = count
+        elif total != count:
+            raise EvidenceError(f"Changing API listing: {key}")
+        for row in rows:
+            if not isinstance(row, dict):
+                raise EvidenceError(f"Invalid API item: {key}")
+            identifier = row.get("id")
+            if type(identifier) is not int or identifier < 1 or identifier in seen:
+                raise EvidenceError(f"Invalid or duplicate API item: {key}")
+            seen.add(identifier)
+            items.append(row)
+    if total != len(items):
         raise EvidenceError(f"Incomplete or changing API listing: {key}")
     return items
 

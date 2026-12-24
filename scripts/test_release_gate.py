@@ -15,7 +15,7 @@ def run(**overrides):
 
 
 def job(**overrides):
-    return dict(name="drill", status="completed", conclusion="success",
+    return dict(id=1, name="drill", status="completed", conclusion="success",
                 steps=[dict(name="exercise", status="completed", conclusion="success")]) | overrides
 
 
@@ -93,7 +93,7 @@ class ReleaseGateTests(unittest.TestCase):
     def test_pagination_complete(self, call):
         call.return_value = SimpleNamespace(stdout=json.dumps([
             {"total_count": 2, "jobs": [job()]},
-            {"total_count": 2, "jobs": [job(name="other")]},
+            {"total_count": 2, "jobs": [job(id=2, name="other")]},
         ]))
         self.assertEqual(len(api_items("repos/example/repo/actions/runs/1/jobs", "jobs")), 2)
 
@@ -102,6 +102,51 @@ class ReleaseGateTests(unittest.TestCase):
         call.return_value = SimpleNamespace(stdout=json.dumps([{"total_count": 2, "jobs": [job()]}]))
         with self.assertRaises(EvidenceError):
             api_items("repos/example/repo/actions/runs/1/jobs", "jobs")
+
+
+    @patch("release_gate.subprocess.run")
+    def test_reject_duplicate_ids_across_pages(self, call):
+        call.return_value = SimpleNamespace(stdout=json.dumps([
+            {"total_count": 2, "jobs": [job()]},
+            {"total_count": 2, "jobs": [job(name="other")]},
+        ]))
+        with self.assertRaises(EvidenceError):
+            api_items("repos/example/repo/actions/runs/1/jobs", "jobs")
+
+    @patch("release_gate.subprocess.run")
+    def test_reject_changing_page_totals(self, call):
+        call.return_value = SimpleNamespace(stdout=json.dumps([
+            {"total_count": 2, "jobs": [job()]},
+            {"total_count": 3, "jobs": [job(id=2)]},
+        ]))
+        with self.assertRaises(EvidenceError):
+            api_items("repos/example/repo/actions/runs/1/jobs", "jobs")
+
+    @patch("release_gate.subprocess.run")
+    def test_reject_malformed_pages_and_item_ids(self, call):
+        for pages in [
+            [None],
+            [{"total_count": 1, "jobs": [None]}],
+            [{"total_count": 1, "jobs": [job(id=True)]}],
+            [{"total_count": 1, "jobs": [job(id=0)]}],
+            [{"total_count": True, "jobs": [job()]}],
+        ]:
+            with self.subTest(pages=pages):
+                call.return_value = SimpleNamespace(stdout=json.dumps(pages))
+                with self.assertRaises(EvidenceError):
+                    api_items("repos/example/repo/actions/runs/1/jobs", "jobs")
+
+    @patch("release_gate.subprocess.run")
+    def test_valid_empty_listing(self, call):
+        call.return_value = SimpleNamespace(stdout=json.dumps([
+            {"total_count": 0, "jobs": []},
+        ]))
+        self.assertEqual(api_items("repos/example/repo/actions/runs/1/jobs", "jobs"), [])
+
+    def test_duplicate_required_steps_rejected(self):
+        step = dict(name="exercise", status="completed", conclusion="success")
+        with self.assertRaises(EvidenceError):
+            verify_jobs([job(steps=[step, dict(step)])], {"drill": ("exercise",)})
 
 
 if __name__ == "__main__":
