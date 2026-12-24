@@ -16,10 +16,22 @@ spec:
       labels:
         app: ai-engineering-api
     spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
       containers:
         - name: api
           image: ai-engineering-api:local
           imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            privileged: false
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
           ports:
             - name: http
               containerPort: 8000
