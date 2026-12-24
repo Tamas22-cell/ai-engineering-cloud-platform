@@ -128,3 +128,34 @@ def test_main_admission_rejection_preserves_security_headers(monkeypatch):
     assert response.headers["cache-control"]=="no-store"
     assert response.headers["x-request-id"]
     assert response.headers["access-control-allow-origin"]=="http://localhost:3000"
+
+
+@pytest.mark.asyncio
+async def test_reserved_probe_cancellation_releases_capacity():
+    target = HeldEndpoint()
+    guard = RequestAdmissionMiddleware(target, max_probes=1)
+    running = asyncio.create_task(request(guard, "/health/live", "GET"))
+    try:
+        assert await asyncio.wait_for(target.entered.get(), 2) == "/health/live"
+        assert (await request(guard, "/health/ready", "GET"))[0]["status"] == 503
+    finally:
+        running.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await running
+    assert guard._active_probes == 0
+    target.release.set()
+    assert (await request(guard, "/health/ready", "GET"))[0]["status"] == 200
+
+
+@pytest.mark.asyncio
+async def test_health_probe_prefix_does_not_bypass_general_capacity():
+    target = HeldEndpoint()
+    guard = RequestAdmissionMiddleware(target, max_requests=1, max_uploads=1, max_probes=1)
+    running = asyncio.create_task(request(guard))
+    try:
+        await asyncio.wait_for(target.entered.get(), 2)
+        assert (await request(guard, "/health/live-extra", "GET"))[0]["status"] == 503
+        assert (await request(guard, "/backend-other/health/live", "GET", "/backend"))[0]["status"] == 503
+    finally:
+        target.release.set()
+        assert (await running)[0]["status"] == 200
