@@ -135,3 +135,35 @@ def test_output_cannot_overwrite_input(cli_files):
     with pytest.raises(SystemExit):
         asyncio.run(evaluate_ragas.main())
     assert input_path.read_bytes() == original
+
+
+def test_aggregate_distinct_rows_and_metrics():
+    class SequenceJudge:
+        def __init__(self, values):
+            self.values = iter(values)
+
+        async def ascore(self, **kwargs):
+            return SimpleNamespace(value=next(self.values))
+
+    report = asyncio.run(score_rows(
+        [sample_row("first"), sample_row("second")],
+        {"faithfulness": (SequenceJudge([0.0, 1.0]), ("response",)),
+         "context_precision": (SequenceJudge([0.25, 0.75]), ("retrieved_contexts",))},
+    ))
+    assert report["sample_count"] == 2
+    assert report["metrics"] == {"faithfulness": 0.5, "context_precision": 0.5}
+    assert [row["user_input"] for row in report["results"]] == ["first", "second"]
+    assert report["results"][0]["metrics"]["faithfulness"] == 0.0
+    assert report["results"][1]["metrics"]["faithfulness"] == 1.0
+
+
+def test_judge_exception_does_not_return_partial_report():
+    class FailingJudge:
+        async def ascore(self, **kwargs):
+            raise RuntimeError("synthetic failure")
+
+    with pytest.raises(RuntimeError, match="synthetic failure"):
+        asyncio.run(score_rows([sample_row()], {
+            "faithfulness": (CountingJudge(), ("response",)),
+            "context_precision": (FailingJudge(), ("retrieved_contexts",)),
+        }))
