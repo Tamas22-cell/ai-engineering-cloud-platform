@@ -2,4 +2,7 @@ FROM python:3.12-slim
 RUN pip install --no-cache-dir "mcp==1.30.0"
 WORKDIR /app
 COPY mcp_server.py ethereum_tool.py ethereum_wallet.py solana_tool.py bitcoin_tool.py /app/
+RUN groupadd --gid 10001 appuser && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin appuser
+ENV HOME=/home/appuser PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+USER 10001:10001
 CMD ["python", "/app/mcp_server.py"]

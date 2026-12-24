@@ -6,5 +6,8 @@ RUN pip install --no-cache-dir -r /app/requirements.txt
 COPY backend /app/backend
 COPY migrations /app/migrations
 COPY alembic.ini /app/alembic.ini
+RUN groupadd --gid 10001 appuser && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin appuser
+ENV HOME=/home/appuser PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+USER 10001:10001
 EXPOSE 10000
 CMD ["sh", "-c", "if [ -n \"${DATABASE_URL:-}\" ]; then python -m alembic upgrade head || exit 1; python -m scripts.seed_public_model || echo 'MLOps optional seed skipped'; fi; exec uvicorn main:app --app-dir backend --host 0.0.0.0 --port ${PORT:-10000}"]
