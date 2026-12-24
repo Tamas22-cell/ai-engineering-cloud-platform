@@ -2,33 +2,58 @@
 import argparse
 import json
 import math
+from numbers import Real
 import os
 from pathlib import Path
 from importlib.metadata import version
 
-def score_rows(rows, make_case, make_metrics):
+def validate_rows(rows):
     if not isinstance(rows, list) or not rows:
         raise ValueError("Expected nonempty benchmark array")
-    results = []
+    seen = set()
     for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("Invalid benchmark row")
         for key in ("user_input", "response", "reference"):
             if not isinstance(row.get(key), str) or not row[key].strip():
                 raise ValueError(f"Invalid {key}")
+        question = row["user_input"]
+        if question in seen:
+            raise ValueError("Duplicate evaluation question")
+        seen.add(question)
         contexts = row.get("retrieved_contexts")
         if not isinstance(contexts, list) or not contexts or not all(isinstance(x, str) and x.strip() for x in contexts):
             raise ValueError("Invalid retrieval contexts")
+
+
+def score_rows(rows, make_case, make_metrics):
+    validate_rows(rows)
+    results = []
+    metric_names = None
+    for row in rows:
+        metrics = make_metrics()
+        if not isinstance(metrics, dict) or not metrics:
+            raise ValueError("Missing evaluation metrics")
+        if metric_names is None:
+            metric_names = tuple(metrics)
+        elif set(metrics) != set(metric_names):
+            raise ValueError("Inconsistent evaluation metrics")
         case = make_case(row)
         scores = {}
         reasons = {}
-        for name, metric in make_metrics().items():
+        for name, metric in metrics.items():
             metric.measure(case)
-            value = float(metric.score)
+            raw = metric.score
+            if isinstance(raw, bool) or not isinstance(raw, Real):
+                raise ValueError(f"Invalid score: {name}")
+            value = float(raw)
             if not math.isfinite(value) or not 0 <= value <= 1:
                 raise ValueError(f"Invalid score: {name}")
             scores[name] = value
             reasons[name] = str(metric.reason or "")
         results.append({"user_input": row["user_input"], "metrics": scores, "reasons": reasons})
-    return {"sample_count": len(results), "metrics": {k: sum(row["metrics"][k] for row in results)/len(results) for k in results[0]["metrics"]}, "results": results}
+    return {"sample_count": len(results), "metrics": {k: sum(row["metrics"][k] for row in results)/len(results) for k in metric_names}, "results": results}
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
