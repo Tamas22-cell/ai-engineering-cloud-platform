@@ -1,5 +1,6 @@
 'use client';
 import { useState, useRef } from 'react';
+import { parseEvaluationReport } from './evaluationReport.mjs';
 import RagasScoreChart from './RagasScoreChart';
 
 const keys = ['faithfulness', 'context_precision', 'context_recall'] as const;
@@ -9,30 +10,8 @@ type Scores = Record<Metric, number>;
 // Full per-question report was not supplied; do not fabricate individual scores.
 const baseline: Scores = { faithfulness: 0.9166666666666666, context_precision: 0.6666666666, context_recall: 0.9166666666666666 };
 type Report = { engine: string; engine_version: string; judge_model: string; sample_count: number; metrics: Scores; results: { user_input: string; metrics: Scores }[] };
-function scores(value: unknown): Scores {
-  if (!value || typeof value !== 'object') throw new Error('Missing metrics');
-  const obj = value as Record<string, unknown>;
-  for (const key of keys) {
-    const v = obj[key];
-    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1) throw new Error('Invalid metric: ' + key);
-  }
-  return obj as Scores;
-}
 export function parseRagasReport(value: unknown): Report {
-  if (!value || typeof value !== 'object') throw new Error('Invalid report');
-  const r = value as Report;
-  if (r.engine !== 'ragas' || typeof r.engine_version !== 'string' || !r.engine_version.trim() || typeof r.judge_model !== 'string' || !r.judge_model.trim()) throw new Error('Missing Ragas metadata');
-  if (!Number.isInteger(r.sample_count) || r.sample_count < 1 || r.sample_count > 10000 || !Array.isArray(r.results) || r.results.length !== r.sample_count) throw new Error('Invalid sample count');
-  scores(r.metrics);
-  for (const row of r.results) {
-    if (!row || typeof row.user_input !== 'string' || !row.user_input.trim()) throw new Error('Invalid question');
-    scores(row.metrics);
-  }
-  for (const key of keys) {
-    const mean = r.results.reduce((sum, row) => sum + row.metrics[key], 0) / r.sample_count;
-    if (Math.abs(mean - r.metrics[key]) > 1e-6) throw new Error('Aggregate mismatch: ' + key);
-  }
-  return r;
+  return parseEvaluationReport(value, 'ragas', keys);
 }
 export default function RagasEvaluationPanel() {
   const [report, setReport] = useState<Report | null>(null);
