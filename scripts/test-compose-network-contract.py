@@ -17,7 +17,12 @@ def validate(config):
             raise ValueError(f"{name}: published host ports forbidden")
     if services["backend"].get("user") != "10001:10001":
         raise ValueError("Backend must run as UID/GID 10001")
-    ports = services["backend"].get("ports")
+    backend = services["backend"]
+    if "ALL" not in (backend.get("cap_drop") or []) or backend.get("cap_add"):
+        raise ValueError("Backend must drop all capabilities without adding any")
+    if not any(option in ("no-new-privileges:true", "no-new-privileges=true") for option in (backend.get("security_opt") or [])):
+        raise ValueError("Backend must forbid privilege escalation")
+    ports = backend.get("ports")
     if not isinstance(ports, list) or len(ports) != 1:
         raise ValueError("Expected exactly one backend host port")
     port = ports[0]
@@ -29,7 +34,7 @@ def validate(config):
 class NetworkContractTests(unittest.TestCase):
     def fixture(self):
         return {"services": {"postgres": {}, "redis": {},
-                "backend": {"user": "10001:10001", "ports": [{"host_ip":"127.0.0.1", "published":"8000", "target":8000, "protocol":"tcp"}]}}}
+                "backend": {"user": "10001:10001", "cap_drop": ["ALL"], "security_opt": ["no-new-privileges:true"], "ports": [{"host_ip":"127.0.0.1", "published":"8000", "target":8000, "protocol":"tcp"}]}}}
 
     def test_safe_configuration(self):
         validate(self.fixture())
@@ -39,6 +44,13 @@ class NetworkContractTests(unittest.TestCase):
             with self.subTest(user=user), self.assertRaises(ValueError):
                 config = self.fixture()
                 config["services"]["backend"]["user"] = user
+                validate(config)
+
+    def test_backend_security_options_required(self):
+        for key, value in (("cap_drop", []), ("cap_add", ["NET_ADMIN"]), ("security_opt", [])):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                config = self.fixture()
+                config["services"]["backend"][key] = value
                 validate(config)
 
     def test_data_service_ports_rejected(self):
