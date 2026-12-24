@@ -25,8 +25,8 @@ def require_role(*allowed_roles: str):
                     event_type="rbac_access_denied",
                     user_id=str(user.id),
                 )
-            except Exception:
-                logger.exception("RBAC audit write failed")
+            except Exception as exc:
+                logger.warning("RBAC audit write failed: error_type=%s", type(exc).__name__)
 
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
