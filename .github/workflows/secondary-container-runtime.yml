@@ -1,0 +1,53 @@
+name: Secondary Container Runtime
+on:
+  pull_request:
+    paths:
+      - 'Dockerfile.render'
+      - 'Dockerfile.mcp'
+      - 'docker-compose.mcp.yml'
+      - '.github/workflows/secondary-container-runtime.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  nonroot-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: render
+            dockerfile: Dockerfile.render
+            port: 10000
+            source: /app/backend/main.py
+          - image: mcp
+            dockerfile: Dockerfile.mcp
+            port: 8001
+            source: /app/mcp_server.py
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build actual image
+        run: docker build -f ${{ matrix.dockerfile }} -t secondary-${{ matrix.image }}:ci .
+      - name: Verify isolated nonroot process and HTTP readiness
+        env:
+          IMAGE: secondary-${{ matrix.image }}:ci
+          KIND: ${{ matrix.image }}
+          PORT: ${{ matrix.port }}
+          SOURCE: ${{ matrix.source }}
+        run: |
+          set -euo pipefail
+          test "$(docker image inspect --format '{{.Config.User}}' "$IMAGE")" = "10001:10001"
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges:true -e SOURCE "$IMAGE" python -c 'import os,tempfile; assert os.getuid()==os.getgid()==10001; assert not os.access(os.environ["SOURCE"],os.W_OK); assert os.access(os.path.expanduser("~"),os.W_OK); f=tempfile.TemporaryFile(); f.write(b"ok"); f.close()'
+          cid="$(docker run -d --network none --cap-drop ALL --security-opt no-new-privileges:true -e ENVIRONMENT=local -e DATABASE_URL= -e LANGFUSE_PUBLIC_KEY= -e LANGFUSE_SECRET_KEY= -e PORT "$IMAGE")"
+          trap 'docker rm -f "$cid" >/dev/null' EXIT
+          for i in $(seq 1 60); do
+            if docker exec -e KIND -e PORT "$cid" python -c 'import json,os,urllib.request; base="http://127.0.0.1:"+os.environ["PORT"]; req=urllib.request.Request(base+"/health/live") if os.environ["KIND"]=="render" else urllib.request.Request(base+"/mcp",data=json.dumps({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"platform_status","arguments":{}}}).encode(),headers={"Content-Type":"application/json","Accept":"application/json, text/event-stream"}); r=urllib.request.urlopen(req,timeout=3); data=r.read(); assert r.status==200; assert os.environ["KIND"]=="render" or b"AI ENGINEERING MCP OK" in data' 2>/dev/null; then
+              docker exec "$cid" python -c 'from pathlib import Path; s=dict(x.split(":",1) for x in Path("/proc/1/status").read_text().splitlines() if ":" in x); assert s["Uid"].split()==["10001"]*4; assert s["Gid"].split()==["10001"]*4; assert s["NoNewPrivs"].strip()=="1"; assert int(s["CapEff"].strip(),16)==0'
+              echo "$KIND NONROOT RUNTIME: PASS"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "$KIND readiness not observed" >&2
+          exit 1
