@@ -39,7 +39,7 @@ jobs:
           set -euo pipefail
           test "$(docker image inspect --format '{{.Config.User}}' "$IMAGE")" = "10001:10001"
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges:true -e SOURCE "$IMAGE" python -c 'import os,tempfile; assert os.getuid()==os.getgid()==10001; assert not os.access(os.environ["SOURCE"],os.W_OK); assert os.access(os.path.expanduser("~"),os.W_OK); f=tempfile.TemporaryFile(); f.write(b"ok"); f.close()'
-          cid="$(docker run -d --network none --cap-drop ALL --security-opt no-new-privileges:true -e ENVIRONMENT=local -e DATABASE_URL= -e LANGFUSE_PUBLIC_KEY= -e LANGFUSE_SECRET_KEY= -e PORT "$IMAGE")"
+          cid="$(docker run -d --network none --cap-drop ALL --security-opt no-new-privileges:true -e ENVIRONMENT=local -e LANGFUSE_PUBLIC_KEY= -e LANGFUSE_SECRET_KEY= -e PORT "$IMAGE")"
           trap 'docker rm -f "$cid" >/dev/null' EXIT
           for i in $(seq 1 60); do
             if docker exec -e KIND -e PORT "$cid" python -c 'import json,os,urllib.request; base="http://127.0.0.1:"+os.environ["PORT"]; req=urllib.request.Request(base+"/health/live") if os.environ["KIND"]=="render" else urllib.request.Request(base+"/mcp",data=json.dumps({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"platform_status","arguments":{}}}).encode(),headers={"Content-Type":"application/json","Accept":"application/json, text/event-stream"}); r=urllib.request.urlopen(req,timeout=3); data=r.read(); assert r.status==200; assert os.environ["KIND"]=="render" or b"AI ENGINEERING MCP OK" in data' 2>/dev/null; then
@@ -50,4 +50,7 @@ jobs:
             sleep 2
           done
           echo "$KIND readiness not observed" >&2
+          docker inspect --format 'running={{.State.Running}} exit={{.State.ExitCode}}' "$cid"
+          # Only synthetic configuration and isolated networking are used here.
+          docker logs --tail 60 "$cid" >&2
           exit 1
