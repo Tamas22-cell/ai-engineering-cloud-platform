@@ -15,6 +15,8 @@ def validate(config):
     for name in ("postgres", "redis"):
         if services[name].get("ports"):
             raise ValueError(f"{name}: published host ports forbidden")
+    if services["backend"].get("user") != "10001:10001":
+        raise ValueError("Backend must run as UID/GID 10001")
     ports = services["backend"].get("ports")
     if not isinstance(ports, list) or len(ports) != 1:
         raise ValueError("Expected exactly one backend host port")
@@ -27,10 +29,17 @@ def validate(config):
 class NetworkContractTests(unittest.TestCase):
     def fixture(self):
         return {"services": {"postgres": {}, "redis": {},
-                "backend": {"ports": [{"host_ip":"127.0.0.1", "published":"8000", "target":8000, "protocol":"tcp"}]}}}
+                "backend": {"user": "10001:10001", "ports": [{"host_ip":"127.0.0.1", "published":"8000", "target":8000, "protocol":"tcp"}]}}}
 
     def test_safe_configuration(self):
         validate(self.fixture())
+
+    def test_root_backend_rejected(self):
+        for user in ("0:0", "root", None):
+            with self.subTest(user=user), self.assertRaises(ValueError):
+                config = self.fixture()
+                config["services"]["backend"]["user"] = user
+                validate(config)
 
     def test_data_service_ports_rejected(self):
         for name in ("postgres", "redis"):

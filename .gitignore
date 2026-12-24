@@ -63,3 +63,8 @@ logs/
 /backups/
 *.dump
 *.dump.sha256
+*.dump.age
+*.dump.age.sha256
+*.agekey
+age-identity*.txt
+.age-backup-*/

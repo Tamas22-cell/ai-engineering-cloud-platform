@@ -59,6 +59,8 @@ services:
     Push-Location $work
     try {
         Invoke-TestDocker compose up -d --wait --wait-timeout 90
+        # Start before the durable fixture marker is written: conservative marker age.
+        $fixturePoint = [System.Diagnostics.Stopwatch]::StartNew()
         Invoke-TestDocker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d aiplatform -c "CREATE EXTENSION vector; CREATE TABLE backup_probe (id integer PRIMARY KEY, label text NOT NULL, embedding vector(3)); INSERT INTO backup_probe VALUES (1, 'restore-fixture', '[1,2,3]');"
         $runner = Join-Path $work 'scripts/run-local-backup.ps1'
         $refused = $false
@@ -93,6 +95,60 @@ services:
         $output = & (Join-Path $work 'scripts/verify-postgres-restore.ps1') -BackupPath $archive.FullName
         $output | Write-Output
         if (($output -join ' ') -notmatch 'RESTORE VERIFIED:') { throw 'Restore success was not reported.' }
+
+        # Optional real encrypted database restore, enabled in the DR workflow.
+        if ($env:CI_ENCRYPTED_BACKUP_DRILL -eq 'disposable-fixture-only') {
+            $encryptedDir = Join-Path $work 'encrypted'
+            $decryptedDir = Join-Path $work 'decrypted'
+            New-Item -ItemType Directory -Path $encryptedDir, $decryptedDir | Out-Null
+            & chmod 700 $encryptedDir $decryptedDir
+            if ($LASTEXITCODE -ne 0) { throw 'Private fixture directory setup failed.' }
+            $identity = Join-Path $encryptedDir 'identity.txt'
+            & age-keygen -o $identity 2>$null
+            if ($LASTEXITCODE -ne 0) { throw 'Fixture key generation failed.' }
+            $recipient = (& age-keygen -y $identity).Trim()
+            if ($LASTEXITCODE -ne 0) { throw 'Fixture recipient derivation failed.' }
+            $crypto = Join-Path $PSScriptRoot 'encrypted-backup.py'
+            $cipher = Join-Path $encryptedDir 'fixture.dump.age'
+            $plain = Join-Path $decryptedDir 'fixture.dump'
+            & python3 $crypto $archive.FullName $cipher --recipient $recipient
+            if ($LASTEXITCODE -ne 0) { throw 'Fixture encryption failed.' }
+            # A committed post-backup row models a write unavailable at the backup point.
+            # The source database stays online; this is not a real outage or failover.
+            Invoke-TestDocker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d aiplatform -c "INSERT INTO backup_probe VALUES (2, 'post-backup-fixture', '[4,5,6]');"
+            $markerAgeSeconds = $fixturePoint.Elapsed.TotalSeconds
+            $recoveryWatch = [System.Diagnostics.Stopwatch]::StartNew()
+            & python3 $crypto $cipher $plain --identity $identity
+            if ($LASTEXITCODE -ne 0) { throw 'Fixture decryption failed.' }
+            if ((Get-FileHash -LiteralPath $plain).Hash -ne (Get-FileHash -LiteralPath $archive.FullName).Hash) {
+                throw 'Decrypted fixture differs from original.'
+            }
+            Invoke-TestDocker compose cp $plain postgres:/tmp/ci-encrypted.dump
+            Invoke-TestDocker compose exec -T postgres createdb -U postgres ci_encrypted
+            Invoke-TestDocker compose exec -T postgres pg_restore --exit-on-error --no-owner --no-acl -U postgres -d ci_encrypted /tmp/ci-encrypted.dump
+            Assert-FixtureValue -Database ci_encrypted
+            $restoredCount = (Invoke-TestDocker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d ci_encrypted -Atc "SELECT count(*) FROM backup_probe;") -join ''
+            $liveCount = (Invoke-TestDocker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U postgres -d aiplatform -Atc "SELECT count(*) FROM backup_probe WHERE (id=1 AND label='restore-fixture') OR (id=2 AND label='post-backup-fixture' AND embedding='[4,5,6]'::vector);") -join ''
+            if ($restoredCount.Trim() -ne '1' -or $liveCount.Trim() -ne '2') {
+                throw 'Expected pre-backup marker recovered and post-backup marker absent from restore.'
+            }
+            $recoveryWatch.Stop()
+            $objectiveEvidence = [ordered]@{
+                status = 'passed'
+                scope = 'disposable_ci_encrypted_fixture'
+                marker_age_upper_bound_seconds = [Math]::Round($markerAgeSeconds, 3)
+                decrypt_to_verified_restore_seconds = [Math]::Round($recoveryWatch.Elapsed.TotalSeconds, 3)
+                committed_fixture_rows = 2
+                restored_fixture_rows = 1
+                post_backup_fixture_rows_not_recovered = 1
+                pre_backup_marker_verified = $true
+                production_rpo_verified = $false
+                production_rto_verified = $false
+            }
+            $objectiveEvidence | ConvertTo-Json | Set-Content -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'recovery-objectives-results.json') -Encoding utf8
+            Write-Output ("RECOVERY OBJECTIVES FIXTURE: " + ($objectiveEvidence | ConvertTo-Json -Compress))
+            Write-Output 'ENCRYPTED BACKUP RESTORE: PASS (disposable fixture)'
+        }
 
         # Independently inspect a restored fixture row and its pgvector value.
         Invoke-TestDocker compose cp $archive.FullName postgres:/tmp/ci-roundtrip.dump

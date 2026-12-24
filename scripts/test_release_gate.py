@@ -55,8 +55,39 @@ class ReleaseGateTests(unittest.TestCase):
                     verify_jobs([job(steps=steps)], {"drill": ("exercise",)})
 
     def test_all_required_workflows_present(self):
-        self.assertEqual(len(REQUIRED), 5)
+        self.assertEqual(set(REQUIRED), {
+            "ci.yml", "secret-scanning.yml", "kubernetes-runtime.yml",
+            "kubernetes-rollback.yml", "disaster-recovery.yml",
+            "backend-container-runtime.yml",
+        })
         self.assertEqual(len(REQUIRED["ci.yml"]), 7)
+        self.assertEqual(sum(map(len, REQUIRED.values())), 12)
+
+    def test_expanded_required_steps_fail_closed(self):
+        for workflow, name, expected_steps in [
+            ("backend-container-runtime.yml", "backend-nonroot",
+             ("Build actual backend image", "Verify image default identity and actual API liveness")),
+            ("disaster-recovery.yml", "backup-restore-validation",
+             ("Validate encrypted archive round-trip", "Validate off-site upload boundary (offline)",
+              "Validate backup scheduler preview", "Validate backup and restore")),
+            ("ci.yml", "backend", ("Exercise real MLOps training and model lifecycle",)),
+            ("ci.yml", "docker-compose-validation",
+             ("Exercise actual production Compose database authentication",
+              "Exercise actual Prometheus alert firing and resolved delivery",
+              "Exercise PostgreSQL backup and isolated restore")),
+        ]:
+            self.assertEqual(REQUIRED[workflow][name], expected_steps)
+            steps = [dict(name=s, status="completed", conclusion="success") for s in expected_steps]
+            verify_jobs([job(name=name, steps=steps)], {name: expected_steps})
+            for index in range(len(steps)):
+                with self.subTest(workflow=workflow, step=expected_steps[index]):
+                    with self.assertRaises(EvidenceError):
+                        verify_jobs([job(name=name, steps=steps[:index] + steps[index+1:])],
+                                    {name: expected_steps})
+                    skipped = [dict(s) for s in steps]
+                    skipped[index]["conclusion"] = "skipped"
+                    with self.assertRaises(EvidenceError):
+                        verify_jobs([job(name=name, steps=skipped)], {name: expected_steps})
 
     @patch("release_gate.subprocess.run")
     def test_pagination_complete(self, call):
