@@ -103,3 +103,34 @@ def test_main_rejection_has_security_headers_and_cors(monkeypatch):
     assert result.headers["x-content-type-options"]=="nosniff"
     assert result.headers["x-request-id"]
     assert result.headers["access-control-allow-origin"]=="http://localhost:3000"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("declared", [b"", b" 1", b"+1", b"1,1", b"0"*21])
+async def test_malformed_content_length_never_reaches_endpoint(declared):
+    status, received = await exercise([body(b"a")], headers=[(b"Content-Length", declared)])
+    assert status == 400
+    assert not received
+
+
+@pytest.mark.asyncio
+async def test_underreported_body_length_rejected():
+    status, received = await exercise([body(b"ab")], headers=[(b"content-length", b"1")])
+    assert status == 400
+    assert not received
+
+
+@pytest.mark.asyncio
+async def test_unexpected_asgi_message_rejected():
+    status, received = await exercise([{"type": "unexpected.fixture"}])
+    assert status == 400
+    assert not received
+
+
+@pytest.mark.asyncio
+async def test_root_path_prefix_does_not_grant_upload_budget(monkeypatch):
+    monkeypatch.setattr(limits, "DEFAULT_LIMIT", 4)
+    monkeypatch.setattr(limits, "PDF_UPLOAD_LIMIT", 8)
+    status, received = await exercise([body(b"12345")], path="/backend-other/rag/upload", root_path="/backend")
+    assert status == 413
+    assert not received
