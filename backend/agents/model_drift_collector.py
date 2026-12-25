@@ -62,6 +62,17 @@ def collect_performance(path, concurrency=8):
     throughput = row.get("throughput_tokens_per_second")
     if not positive_number(latency) or not positive_number(throughput):
         raise ValueError("Invalid performance metrics")
+    # Optional detailed measurements in the current benchmark format must not
+    # contradict the selected successful measurement. Legacy minimal reports
+    # remain readable, but provided evidence cannot be silently ignored.
+    for field in ("latency_p50", "latency_p99", "average_ttft_ms", "duration_seconds"):
+        if field in row and not positive_number(row[field]):
+            raise ValueError(f"Invalid performance metric: {field}")
+    if ("latency_p50" in row and row["latency_p50"] > latency
+            or "latency_p99" in row and row["latency_p99"] < latency):
+        raise ValueError("Inconsistent latency percentiles")
+    if "errors" in row and (not isinstance(row["errors"], list) or row["errors"]):
+        raise ValueError("Successful measurement contains errors")
     latency_ms = latency * 1000.0
     if not positive_number(latency_ms):
         raise ValueError("Invalid latency conversion")
