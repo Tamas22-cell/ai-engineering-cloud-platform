@@ -2,7 +2,7 @@ groups:
   - name: ai_cloud_alerts
     rules:
       - alert: BackendDown
-        expr: up{job="ai-engineering-cloud"} == 0
+        expr: (up{job="ai-engineering-cloud"} == 0) or absent(up{job="ai-engineering-cloud"})
         for: 1m
         labels:
           severity: critical
