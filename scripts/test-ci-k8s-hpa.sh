@@ -52,16 +52,7 @@ container = deployment["spec"]["template"]["spec"]["containers"][0]
 assert container["name"] == "api"
 # Keep the real resource requests/limits, probes, selectors and rollout policy.
 # Replace only the application image, process and production configuration.
-container["image"] = "busybox:1.37.0"
-# Test-only RAM-backed volume. Its pages are charged to the writing container.
-pod_spec = deployment["spec"]["template"]["spec"]
-pod_spec.setdefault("volumes", []).append({
-    "name": "hpa-memory", "emptyDir": {"medium": "Memory", "sizeLimit": "640Mi"}
-})
-container.setdefault("volumeMounts", []).append({
-    "name": "hpa-memory", "mountPath": "/tmp/hpa-memory"
-})
-
+container["image"] = "python:3.12-alpine"
 container.pop("envFrom", None)
 container.pop("env", None)
 container["command"] = ["/bin/sh", "-ec"]
@@ -71,7 +62,27 @@ printf ok > /tmp/www/health/live
 printf ready > /tmp/www/health/ready
 (while [ ! -f /tmp/scale-up ]; do sleep 1; done; exec yes >/dev/null) &
 echo $! > /tmp/load-pid
-exec httpd -f -p 8000 -h /tmp/www
+(
+  while [ ! -f /tmp/memory-up ]; do sleep 1; done
+  exec python -c '
+import os, time
+from pathlib import Path
+blocks = []
+for _ in range(128):
+    if not os.path.exists("/tmp/memory-up"):
+        raise SystemExit(1)
+    block = bytearray(4 * 1024 * 1024)
+    for offset in range(0, len(block), 4096):
+        block[offset] = 1
+    blocks.append(block)
+    time.sleep(0.25)
+Path("/tmp/memory-ready").touch()
+while os.path.exists("/tmp/memory-up"):
+    time.sleep(1)
+'
+) &
+echo $! > /tmp/memory-pid
+exec python -m http.server 8000 --bind 0.0.0.0 --directory /tmp/www
 """]
 with open(backend_path, "w") as f:
     yaml.safe_dump_all(manifests, f)
@@ -220,10 +231,22 @@ fi
 
 # Independent memory-driven scale-up after the CPU drill has fully recovered.
 # Keep the real dual-metric HPA and its production resource requests unchanged.
-# 512 MiB of tmpfs data is below the 1 GiB container limit and the 640 MiB
-# test volume limit, but above the 80% target for a 256 MiB memory request.
+# Allocate and touch 512 MiB of anonymous memory in a persistent Python
+# process, slowly enough to avoid a CPU-driven scaling event.
 memory_pod="$(k get pods -l app=ai-engineering-api -o jsonpath='{.items[0].metadata.name}')"
-k exec "$memory_pod" -- dd if=/dev/zero of=/tmp/hpa-memory/load bs=1M count=512
+k exec "$memory_pod" -- touch /tmp/memory-up
+memory_ready=false
+for attempt in $(seq 1 36); do
+  if k exec "$memory_pod" -- sh -ec 'test -f /tmp/memory-ready; grep VmRSS /proc/$(cat /tmp/memory-pid)/status'; then
+    memory_ready=true; break
+  fi
+  sleep 2
+done
+if [[ "$memory_ready" != true ]]; then
+  k logs "$memory_pod" --tail=30
+  echo "Persistent memory allocation did not complete" >&2; exit 1
+fi
+k exec "$memory_pod" -- sh -ec 'awk "/VmRSS:/ { if (\$2 >= 480*1024) ok=1 } END { exit !ok }" /proc/$(cat /tmp/memory-pid)/status'
 memory_start="$(date +%s)"
 memory_scaled=false
 for attempt in $(seq 1 60); do
@@ -279,12 +302,14 @@ done
 if [[ "$memory_scaled" != true ]]; then
   k describe hpa ai-engineering-api
   k get pods -o wide
+  k top pods -l app=ai-engineering-api --containers || true
+  k exec "$memory_pod" -- sh -ec 'grep VmRSS /proc/$(cat /tmp/memory-pid)/status' || true
   echo "Memory-driven ready scale-up with CPU below target not observed" >&2; exit 1
 fi
 
 # Release only the synthetic RAM allocation; never manually set replicas.
 # If the original pod disappeared, fail rather than attribute recovery to removal.
-k exec "$memory_pod" -- rm -f /tmp/hpa-memory/load
+k exec "$memory_pod" -- rm -f /tmp/memory-up
 memory_recovery_start="$(date +%s)"
 memory_recovered=false
 memory_deadline=$((SECONDS + 900))
