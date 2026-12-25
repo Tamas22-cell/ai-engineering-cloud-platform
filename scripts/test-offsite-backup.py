@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("offsite", Path(__file__).with_name("offsite-backup.py"))
 offsite = importlib.util.module_from_spec(spec)
@@ -83,6 +84,25 @@ class OffsiteTests(unittest.TestCase):
         self.record(self.source)
         with self.assertRaises(ValueError):
             self.upload()
+        self.assertEqual(self.client.puts, 0)
+
+    def test_replacement_after_initial_verification_refused(self):
+        original_verify = offsite.crypto.verified
+        replacement = self.source.read_bytes() + b"replacement"
+        calls = 0
+
+        def verify_then_replace(path):
+            nonlocal calls
+            digest = original_verify(path)
+            calls += 1
+            if calls == 1:
+                self.source.write_bytes(replacement)
+                self.record(self.source)
+            return digest
+
+        with patch.object(offsite.crypto, "verified", side_effect=verify_then_replace):
+            with self.assertRaisesRegex(ValueError, "Archive changed"):
+                self.upload()
         self.assertEqual(self.client.puts, 0)
 
     def test_invalid_destination(self):
