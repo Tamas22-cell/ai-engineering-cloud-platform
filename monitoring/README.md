@@ -96,3 +96,7 @@ The calibration report additionally records the healthy fraction of the full obs
 ## Strict calibration evidence (2026-12-23)
 
 The local calibration reader rejects ambiguous JSON keys, malformed matrix/sample shapes, non-string Prometheus values, warnings or informational annotations and invalid observation windows. Nonfinite numeric strings count as missing data; boolean health values cannot certify a healthy sample. The median avoids overflow for large finite measurements. Eight additional offline test methods exercise these boundaries. Existing thresholds, external webhook routing and alert delivery configuration remain unchanged. No production telemetry or calibration approval is implied.
+
+## Missing scrape target detection
+
+BackendDown also detects the complete absence of the expected application job's up series, after the existing one-minute hold. A missing-job alert carries the job label without an instance label; failed individual targets continue to carry their instance labels. A healthy return resolves the missing-job alert. A single missing replica is not detected if other targets for the job still exist; separate expected-replica inventory is needed for that case. Startup or intentional removal of the expected job can trigger this rule. The existing opt-in webhook routing already matches its job and severity. Synthetic rule tests exercise absent and stale series, healthy recovery and partial scrape failure; external delivery and production calibration are still unverified.
