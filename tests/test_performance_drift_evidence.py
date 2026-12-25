@@ -91,3 +91,22 @@ def test_incompatible_performance_reports(tmp_path, defect):
     with pytest.raises(ValueError):
         compare_performance(save(tmp_path / "base.json", baseline),
                             save(tmp_path / "current.json", current))
+
+
+@pytest.mark.parametrize("patch", [
+    {"latency_p50": 5}, {"latency_p99": 3},
+    {"latency_p50": True}, {"latency_p99": float("inf")},
+    {"average_ttft_ms": -1}, {"duration_seconds": 0},
+    {"errors": ["unexpected error"]}, {"errors": "invalid"},
+])
+def test_contradictory_detailed_measurements_rejected(tmp_path, patch):
+    with pytest.raises(ValueError):
+        collect_performance(save(tmp_path / "report.json", report(**patch)))
+
+
+def test_valid_detailed_measurements_are_backward_compatible(tmp_path):
+    data = report(latency_p50=3, latency_p99=5, average_ttft_ms=80,
+                  duration_seconds=10, errors=[])
+    result = collect_performance(save(tmp_path / "report.json", data))
+    assert result["latency_ms"] == 4000
+    assert result["throughput"] == 20
