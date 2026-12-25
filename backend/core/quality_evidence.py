@@ -8,7 +8,7 @@ RAGAS_METRICS = ("faithfulness", "context_precision", "context_recall")
 
 
 def unit_score(value):
-    if type(value) not in (float, int) or not math.isfinite(value) or not 0 <= value <= 1:
+    if type(value) not in (float, int) or not 0 <= value <= 1 or not math.isfinite(value):
         raise ValueError("Invalid benchmark score")
     return float(value)
 
