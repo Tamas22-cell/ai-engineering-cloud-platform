@@ -94,3 +94,57 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+
+  - name: missing backend target alerts even when unrelated targets remain healthy
+    interval: 1m
+    input_series:
+      - series: 'up{job="unrelated",instance="other:8000"}'
+        values: '1+0x10'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: BackendDown
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: BackendDown
+        exp_alerts:
+          - exp_labels:
+              job: ai-engineering-cloud
+              severity: critical
+
+  - name: stale backend target alerts and resolves on healthy scrape return
+    interval: 1m
+    input_series:
+      - series: 'up{job="ai-engineering-cloud",instance="backend:8000"}'
+        values: '1 1 stale _ _ 1 1 1'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: BackendDown
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: BackendDown
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: BackendDown
+        exp_alerts:
+          - exp_labels:
+              job: ai-engineering-cloud
+              severity: critical
+      - eval_time: 6m
+        alertname: BackendDown
+        exp_alerts: []
+
+  - name: a failed target still alerts alongside a healthy backend replica
+    interval: 1m
+    input_series:
+      - series: 'up{job="ai-engineering-cloud",instance="backend-a:8000"}'
+        values: '1+0x5'
+      - series: 'up{job="ai-engineering-cloud",instance="backend-b:8000"}'
+        values: '0+0x5'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: BackendDown
+        exp_alerts:
+          - exp_labels:
+              job: ai-engineering-cloud
+              instance: backend-b:8000
+              severity: critical
