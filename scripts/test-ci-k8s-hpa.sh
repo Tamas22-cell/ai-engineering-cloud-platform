@@ -235,18 +235,6 @@ fi
 # process, slowly enough to avoid a CPU-driven scaling event.
 memory_pod="$(k get pods -l app=ai-engineering-api -o jsonpath='{.items[0].metadata.name}')"
 k exec "$memory_pod" -- touch /tmp/memory-up
-memory_ready=false
-for attempt in $(seq 1 36); do
-  if k exec "$memory_pod" -- sh -ec 'test -f /tmp/memory-ready; grep VmRSS /proc/$(cat /tmp/memory-pid)/status'; then
-    memory_ready=true; break
-  fi
-  sleep 2
-done
-if [[ "$memory_ready" != true ]]; then
-  k logs "$memory_pod" --tail=30
-  echo "Persistent memory allocation did not complete" >&2; exit 1
-fi
-k exec "$memory_pod" -- sh -ec 'awk "/VmRSS:/ { if (\$2 >= 480*1024) ok=1 } END { exit !ok }" /proc/$(cat /tmp/memory-pid)/status'
 memory_start="$(date +%s)"
 memory_scaled=false
 for attempt in $(seq 1 60); do
@@ -306,6 +294,31 @@ if [[ "$memory_scaled" != true ]]; then
   k exec "$memory_pod" -- sh -ec 'grep VmRSS /proc/$(cat /tmp/memory-pid)/status' || true
   echo "Memory-driven ready scale-up with CPU below target not observed" >&2; exit 1
 fi
+
+memory_ready=false
+for attempt in $(seq 1 36); do
+  if k exec "$memory_pod" -- sh -ec 'test -f /tmp/memory-ready; grep VmRSS /proc/$(cat /tmp/memory-pid)/status'; then
+    memory_ready=true; break
+  fi
+  sleep 2
+done
+if [[ "$memory_ready" != true ]]; then
+  k logs "$memory_pod" --tail=30
+  echo "Persistent memory allocation did not complete" >&2; exit 1
+fi
+k exec "$memory_pod" -- sh -ec 'awk "/VmRSS:/ { if (\$2 >= 480*1024) ok=1 } END { exit !ok }" /proc/$(cat /tmp/memory-pid)/status'
+# Verify the HPA controller itself recorded a memory-driven rescale.
+k get events --field-selector involvedObject.kind=HorizontalPodAutoscaler,involvedObject.name=ai-engineering-api,reason=SuccessfulRescale -o json > "$work/hpa-events.json"
+"$python" - "$work/hpa-events.json" <<'PY'
+import json, sys
+from pathlib import Path
+events = json.load(open(sys.argv[1]))["items"]
+assert any("memory resource utilization" in e.get("message", "").lower() for e in events), "No memory-driven controller rescale event"
+path = Path("k8s-hpa-results.json")
+report = json.loads(path.read_text())
+report["memory_controller_rescale_event_verified"] = True
+path.write_text(json.dumps(report, indent=2))
+PY
 
 # Release only the synthetic RAM allocation; never manually set replicas.
 # If the original pod disappeared, fail rather than attribute recovery to removal.
