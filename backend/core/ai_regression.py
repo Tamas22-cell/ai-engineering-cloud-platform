@@ -8,8 +8,12 @@ def compare_quality(
 ) -> dict:
 
     if (not isinstance(max_drop, (int, float)) or isinstance(max_drop, bool)
-            or not math.isfinite(max_drop) or not 0 <= max_drop <= 1):
+            or not 0 <= max_drop <= 1 or not math.isfinite(max_drop)):
         raise ValueError("Invalid regression threshold")
+
+    if not all(isinstance(report, dict) and isinstance(report.get("metrics"), dict)
+               for report in (baseline, candidate)):
+        raise ValueError("Invalid benchmark report")
 
     required_metadata = (
         "dataset_hash",
@@ -22,7 +26,11 @@ def compare_quality(
         old = baseline.get(field)
         new = candidate.get(field)
 
-        if old is None or new is None or old != new:
+        if field == "top_k":
+            valid = all(type(value) is int and value > 0 for value in (old, new))
+        else:
+            valid = all(isinstance(value, str) and bool(value.strip()) for value in (old, new))
+        if not valid or old != new:
             raise ValueError(f"Incompatible benchmark: {field}")
 
     metrics = (
@@ -43,8 +51,8 @@ def compare_quality(
             if (
                 not isinstance(value, (int, float))
                 or isinstance(value, bool)
-                or not math.isfinite(value)
                 or not 0 <= value <= 1
+                or not math.isfinite(value)
             ):
                 raise ValueError(f"Invalid metric: {metric}")
 

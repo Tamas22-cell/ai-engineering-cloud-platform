@@ -325,3 +325,42 @@ def test_quality_evidence_rejects_ambiguous_input_json(tmp_path, dataset_path):
     ragas["input_hash"] = hashlib.sha256(path.read_bytes()).hexdigest()
     with pytest.raises(ValueError, match="Duplicate JSON key"):
         validate_report_pair(retrieval, ragas, path, dataset_path)
+
+
+@pytest.mark.parametrize("value", [10**400, -(10**400)])
+def test_extreme_quality_numbers_fail_closed(value):
+    from core.quality_evidence import unit_score
+    metrics = dict(METRICS, faithfulness=value)
+    report = evaluate_quality_gate(metrics)
+    assert report["passed"] is False
+    assert "faithfulness" in report["failed_metrics"]
+    json.dumps(report, allow_nan=False)
+    with pytest.raises(ValueError, match="Invalid threshold"):
+        evaluate_quality_gate(METRICS, {"faithfulness": value})
+    with pytest.raises(ValueError, match="Invalid benchmark score"):
+        unit_score(value)
+    with pytest.raises(ValueError, match="Invalid regression threshold"):
+        compare_quality(benchmark(), benchmark(), max_drop=value)
+    candidate = benchmark()
+    candidate["metrics"]["faithfulness"] = value
+    with pytest.raises(ValueError, match="Invalid metric"):
+        compare_quality(benchmark(), candidate)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("dataset_hash", ""), ("embedding_model", " "), ("judge_model", 123),
+    ("top_k", True), ("top_k", 0), ("top_k", 3.0),
+])
+def test_regression_rejects_matching_but_invalid_metadata(field, value):
+    baseline, candidate = benchmark(), benchmark()
+    baseline[field] = candidate[field] = value
+    with pytest.raises(ValueError, match="Incompatible benchmark"):
+        compare_quality(baseline, candidate)
+
+
+@pytest.mark.parametrize("value", [None, [], "metrics"])
+def test_regression_rejects_malformed_metrics(value):
+    candidate = benchmark()
+    candidate["metrics"] = value
+    with pytest.raises(ValueError, match="Invalid benchmark report"):
+        compare_quality(benchmark(), candidate)
