@@ -23,8 +23,10 @@ def verified(path):
     parts = sidecar.read_text(encoding="ascii").strip().split("  ", 1)
     if len(parts) != 2 or not re.fullmatch(r"[a-fA-F0-9]{64}", parts[0]) or parts[1] != path.name:
         raise ValueError("Invalid checksum sidecar")
-    if digest(path) != parts[0].lower():
+    expected = parts[0].lower()
+    if digest(path) != expected:
         raise ValueError("Archive checksum mismatch")
+    return expected
 
 
 def transform(source, destination, *, recipient=None, identity=None):
