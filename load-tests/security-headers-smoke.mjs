@@ -24,8 +24,8 @@ export async function securityHeadersSmoke(request = globalThis.fetch) {
     report.checks = {
       http200: response.status === 200,
       hsts: Boolean(maxAge && Number(maxAge[1]) >= 31536000 && /(?:^|;)\s*includeSubDomains\s*(?:;|$)/i.test(hsts)),
-      frameDeny: h.get('x-frame-options')?.toUpperCase() === 'DENY',
-      nosniff: h.get('x-content-type-options')?.toLowerCase() === 'nosniff',
+      frameDeny: (h.get('x-frame-options') ?? '').toUpperCase() === 'DENY',
+      nosniff: (h.get('x-content-type-options') ?? '').toLowerCase() === 'nosniff',
       referrerPolicy: h.get('referrer-policy') === 'strict-origin-when-cross-origin',
       permissionsPolicy: ['camera=()', 'microphone=()', 'geolocation=()'].every(p => permissions.includes(p)),
       cspReportOnly: ["default-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'"].every(p => csp.includes(p)),
