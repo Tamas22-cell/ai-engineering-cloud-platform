@@ -53,6 +53,15 @@ assert container["name"] == "api"
 # Keep the real resource requests/limits, probes, selectors and rollout policy.
 # Replace only the application image, process and production configuration.
 container["image"] = "busybox:1.37.0"
+# Test-only RAM-backed volume. Its pages are charged to the writing container.
+pod_spec = deployment["spec"]["template"]["spec"]
+pod_spec.setdefault("volumes", []).append({
+    "name": "hpa-memory", "emptyDir": {"medium": "Memory", "sizeLimit": "640Mi"}
+})
+container.setdefault("volumeMounts", []).append({
+    "name": "hpa-memory", "mountPath": "/tmp/hpa-memory"
+})
+
 container.pop("envFrom", None)
 container.pop("env", None)
 container["command"] = ["/bin/sh", "-ec"]
@@ -206,6 +215,126 @@ if [[ "$recovered" != true ]]; then
   k describe hpa ai-engineering-api
   k get pods -o wide
   echo "Automatic scale-down to a ready minimum replica not observed" >&2; exit 1
+fi
+
+
+# Independent memory-driven scale-up after the CPU drill has fully recovered.
+# Keep the real dual-metric HPA and its production resource requests unchanged.
+# 512 MiB of tmpfs data is below the 1 GiB container limit and the 640 MiB
+# test volume limit, but above the 80% target for a 256 MiB memory request.
+memory_pod="$(k get pods -l app=ai-engineering-api -o jsonpath='{.items[0].metadata.name}')"
+k exec "$memory_pod" -- dd if=/dev/zero of=/tmp/hpa-memory/load bs=1M count=512
+memory_start="$(date +%s)"
+memory_scaled=false
+for attempt in $(seq 1 60); do
+  k get hpa ai-engineering-api -o json > "$work/hpa.json"
+  k get deployment ai-engineering-api -o json > "$work/deployment.json"
+  if "$python" - "$work/hpa.json" "$work/deployment.json" "$memory_start" <<'PY'
+import json, sys, time
+from pathlib import Path
+
+h = json.load(open(sys.argv[1]))
+d = json.load(open(sys.argv[2]))
+s = h["status"]
+metrics = {m["resource"]["name"]: m["resource"]["current"].get("averageUtilization")
+           for m in (s.get("currentMetrics") or []) if m.get("type") == "Resource"}
+targets = {m["resource"]["name"]: m["resource"]["target"]["averageUtilization"]
+           for m in h["spec"]["metrics"] if m.get("type") == "Resource"}
+active = any(c["type"] == "ScalingActive" and c["status"] == "True" for c in (s.get("conditions") or []))
+desired = s.get("desiredReplicas", 0)
+ready = d["status"].get("readyReplicas", 0)
+maximum = h["spec"]["maxReplicas"]
+path = Path("k8s-hpa-results.json")
+report = json.loads(path.read_text())
+# Capture causal metric evidence before additional replicas dilute utilization.
+if (active and metrics.get("cpu") is not None and metrics["cpu"] < targets["cpu"]
+    and metrics.get("memory") is not None and metrics["memory"] > targets["memory"]
+    and 2 <= desired <= maximum):
+    report.update({
+        "memory_scale_up_recommendation_observed": True,
+        "memory_scale_up_observed_cpu_percent": metrics["cpu"],
+        "memory_scale_up_observed_memory_percent": metrics["memory"],
+        "memory_scale_up_cpu_target_percent": targets["cpu"],
+        "memory_scale_up_memory_target_percent": targets["memory"],
+        "memory_scale_up_desired_replicas": desired,
+        "memory_scale_up_load_mib": 512,
+    })
+    path.write_text(json.dumps(report, indent=2))
+if not (report.get("memory_scale_up_recommendation_observed") and active
+        and 2 <= desired <= maximum and 2 <= ready <= maximum):
+    sys.exit(1)
+report.update({
+    "status": "memory_scale_up_passed",
+    "memory_scale_up_verified": True,
+    "memory_scale_up_ready_replicas": ready,
+    "memory_scale_up_elapsed_seconds": int(time.time()) - int(sys.argv[3]),
+    "memory_scale_down_verified": False,
+})
+path.write_text(json.dumps(report, indent=2))
+print(json.dumps(report, indent=2))
+PY
+  then memory_scaled=true; break; fi
+  sleep 5
+done
+if [[ "$memory_scaled" != true ]]; then
+  k describe hpa ai-engineering-api
+  k get pods -o wide
+  echo "Memory-driven ready scale-up with CPU below target not observed" >&2; exit 1
+fi
+
+# Release only the synthetic RAM allocation; never manually set replicas.
+# If the original pod disappeared, fail rather than attribute recovery to removal.
+k exec "$memory_pod" -- rm -f /tmp/hpa-memory/load
+memory_recovery_start="$(date +%s)"
+memory_recovered=false
+memory_deadline=$((SECONDS + 900))
+while (( SECONDS < memory_deadline )); do
+  k get hpa ai-engineering-api -o json > "$work/hpa.json"
+  k get deployment ai-engineering-api -o json > "$work/deployment.json"
+  if "$python" - "$work/hpa.json" "$work/deployment.json" "$memory_recovery_start" <<'PY'
+import json, sys, time
+from pathlib import Path
+
+h = json.load(open(sys.argv[1]))
+d = json.load(open(sys.argv[2]))
+s = h["status"]
+metrics = {m["resource"]["name"]: m["resource"]["current"].get("averageUtilization")
+           for m in (s.get("currentMetrics") or []) if m.get("type") == "Resource"}
+targets = {m["resource"]["name"]: m["resource"]["target"]["averageUtilization"]
+           for m in h["spec"]["metrics"] if m.get("type") == "Resource"}
+active = any(c["type"] == "ScalingActive" and c["status"] == "True" for c in (s.get("conditions") or []))
+minimum = h["spec"]["minReplicas"]
+if not (
+    active and all(metrics.get(k) is not None and metrics[k] < targets[k]
+                   for k in ("cpu", "memory"))
+    and minimum == 1
+    and s.get("currentReplicas") == s.get("desiredReplicas") == minimum
+    and d["spec"]["replicas"] == minimum
+    and all(d["status"].get(k, 0) == minimum
+            for k in ("replicas", "readyReplicas", "availableReplicas"))
+):
+    sys.exit(1)
+path = Path("k8s-hpa-results.json")
+report = json.loads(path.read_text())
+report.update({
+    "status": "memory_scale_down_passed",
+    "memory_scale_down_verified": True,
+    "memory_final_replicas": minimum,
+    "memory_final_cpu_percent": metrics["cpu"],
+    "memory_final_utilization_percent": metrics["memory"],
+    "memory_load_removal_to_ready_minimum_seconds": int(time.time()) - int(sys.argv[3]),
+    "production_memory_scaling_verified": False,
+})
+path.write_text(json.dumps(report, indent=2))
+print(json.dumps(report, indent=2))
+PY
+  then memory_recovered=true; break; fi
+  sleep 5
+done
+if [[ "$memory_recovered" != true ]]; then
+  k describe hpa ai-engineering-api
+  k get pods -o wide
+  echo "Automatic memory scale-down to a ready minimum replica not observed" >&2; exit 1
 fi
 
 # Check the actual policy/v1 eviction API after the controller returns to one replica.
