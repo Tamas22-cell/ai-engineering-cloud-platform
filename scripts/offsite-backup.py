@@ -31,7 +31,7 @@ def upload(client, source, bucket, prefix):
     source = Path(source)
     if not re.fullmatch(r"[A-Za-z0-9_-]+\.dump\.age", source.name):
         raise ValueError("Expected named .dump.age archive")
-    crypto.verified(source)
+    expected_digest = crypto.verified(source)
     # Snapshot exact bytes before transfer; the local source must be immutable.
     # Limit single PUT to 512 MiB; larger archives require a separate multipart design.
     with tempfile.TemporaryFile() as snapshot:
@@ -47,8 +47,7 @@ def upload(client, source, bucket, prefix):
                     raise ValueError("Archive exceeds single-upload size limit")
                 h.update(chunk)
                 snapshot.write(chunk)
-        crypto.verified(source)
-        if h.hexdigest() != crypto.digest(source):
+        if h.hexdigest() != expected_digest or crypto.verified(source) != expected_digest:
             raise ValueError("Archive changed during snapshot")
         key = prefix + "/" + source.name
         checksum = base64.b64encode(h.digest()).decode("ascii")
