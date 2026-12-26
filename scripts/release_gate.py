@@ -20,7 +20,7 @@ REQUIRED = {
     },
     "secret-scanning.yml": {"gitleaks": ("Scan repository for secrets",)},
     "kubernetes-runtime.yml": {
-        "kubernetes-runtime": ("Exercise actual Kubernetes HPA scaling and PDB eviction protection",)
+        "kubernetes-runtime": ("Exercise actual CPU and memory HPA scaling and PDB eviction protection",)
     },
     "kubernetes-rollback.yml": {
         "kubernetes-rollback": ("Exercise Kubernetes rollback",)
