@@ -8,7 +8,7 @@ const mainRun = { id: 42, name: 'CI', head_branch: 'main', event: 'push', status
 const secretRun = { ...mainRun, id: 43, name: 'Secret Scanning' };
 const runtimeRun = {...mainRun,id:44,name:'Kubernetes Runtime Validation',run_attempt:2};
 const gateRun = {...mainRun,id:45,name:'Release Gate',event:'workflow_dispatch',run_attempt:1};
-const runtimeJob={name:'kubernetes-runtime',status:'completed',conclusion:'success',steps:[{name:'Exercise actual Kubernetes HPA scaling and PDB eviction protection',status:'completed',conclusion:'success'}]};
+const runtimeJob={name:'kubernetes-runtime',status:'completed',conclusion:'success',steps:[{name:'Exercise actual CPU and memory HPA scaling and PDB eviction protection',status:'completed',conclusion:'success'}]};
 const gateJob={name:'verify-release',status:'completed',conclusion:'success',steps:[{name:'Verify required workflows and jobs',status:'completed',conclusion:'success'}]};
 const jobs = ['backend', 'frontend', 'ai-quality-validation', 'docker-compose-validation', 'kubernetes-validation', 'terraform-validation', 'security-audit']
   .map(name => ({ name, status: 'completed', conclusion: 'success' }));
@@ -35,7 +35,7 @@ test('all seven jobs and secret scanning must pass on the same main SHA', async 
   assert.match(paths[0], /branches\/main$/);
   for (const path of paths.filter(p => p.includes('/workflows/'))) {
     const event=path.includes('/release-gate.yml/')?'workflow_dispatch':'push';
-    assert.match(path, new RegExp('branch=main&event='+event+'&head_sha=' + commit));
+    assert.match(path, new RegExp('branch=main'+(path.includes('/kubernetes-runtime.yml/')?'':'&event='+event)+'&head_sha=' + commit));
     assert.ok(!path.includes('status=completed'));
   }
   assert.deepEqual([evidence.ci, evidence.infrastructure, evidence.audit, evidence.secretScanning, evidence.releaseChecks], ['passed', 'passed', 'passed', 'passed', 'passed']);
@@ -129,4 +129,17 @@ for(const [name,patch,expected] of [
 test('missing runtime exercise is not verified',async()=>{
   const result=await fetchReadinessCi(fixture({runtimeJobs:[{...runtimeJob,steps:[]}]}));
   assert.equal(result.runtime.status,'not-verified');
+});
+
+for (const event of ['schedule','workflow_dispatch']) {
+  test('runtime accepts exact-main '+event+' evidence', async()=>{
+    const result=await fetchReadinessCi(fixture({runtimeRuns:[{...runtimeRun,event}]}));
+    assert.equal(result.runtime.status,'passed');
+  });
+}
+test('runtime rejects PR and stale scheduled evidence',async()=>{
+  for(const run of [{...runtimeRun,event:'pull_request'},{...runtimeRun,event:'schedule',head_sha:'b'.repeat(40)}]) {
+    const result=await fetchReadinessCi(fixture({runtimeRuns:[run]}));
+    assert.equal(result.runtime.status,'not-verified');
+  }
 });
