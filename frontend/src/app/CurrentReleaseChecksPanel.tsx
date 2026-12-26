@@ -47,7 +47,7 @@ export default function CurrentReleaseChecksPanel() {
     ['Infrastructure validation', evidence.infrastructure],
     ['Dependency audit', evidence.audit],
     ['Secret scanning', evidence.secretScanning],
-    ['Kubernetes runtime (main push)', evidence.runtime?.status ?? 'not-verified'],
+    ['Kubernetes runtime (exact main SHA)', evidence.runtime?.status ?? 'not-verified'],
     ['Manual Release Gate (recorded run)', evidence.gate?.status ?? 'not-verified'],
   ] : [];
   return <section className="space-y-3 rounded-xl border border-cyan-400/20 bg-[#11151C] p-4 sm:p-5">

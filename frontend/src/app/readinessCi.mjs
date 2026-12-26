@@ -31,14 +31,15 @@ export async function fetchReadinessCi(request) {
   }
   async function latest(file, name, event = 'push') {
     // Do not filter for completed runs: a pending rerun must not look green.
-    const response = await request(root + '/workflows/' + file + '/runs?branch=main&event=' + event + '&head_sha=' + commit + '&per_page=1');
+    const eventFilter = event === null ? '' : '&event=' + event;
+    const response = await request(root + '/workflows/' + file + '/runs?branch=main' + eventFilter + '&head_sha=' + commit + '&per_page=1');
     if (!response.ok) throw new Error('GitHub workflow unavailable');
     const runs = (await response.json()).workflow_runs;
     if (!Array.isArray(runs)) throw new Error('Invalid GitHub workflow response');
     if (!runs.length) return null;
     const run = runs[0];
     if (!Number.isSafeInteger(run.id) || run.id < 1 || run.name !== name ||
-        run.head_branch !== 'main' || run.event !== event || run.head_sha !== commit ||
+        run.head_branch !== 'main' || (event === null ? !['push','schedule','workflow_dispatch'].includes(run.event) : run.event !== event) || run.head_sha !== commit ||
         typeof run.status !== 'string' ||
         typeof run.updated_at !== 'string' || !Number.isFinite(Date.parse(run.updated_at))) {
       throw new Error('Workflow does not match the main commit');
@@ -87,7 +88,7 @@ export async function fetchReadinessCi(request) {
     }
   }
   const [runtime, gate] = await Promise.all([
-    checkAdditional('kubernetes-runtime.yml','Kubernetes Runtime Validation','push','kubernetes-runtime','Exercise actual Kubernetes HPA scaling and PDB eviction protection'),
+    checkAdditional('kubernetes-runtime.yml','Kubernetes Runtime Validation',null,'kubernetes-runtime','Exercise actual CPU and memory HPA scaling and PDB eviction protection'),
     checkAdditional('release-gate.yml','Release Gate','workflow_dispatch','verify-release','Verify required workflows and jobs'),
   ]);
   const secretScanning = workflowStatus(secretRun);
