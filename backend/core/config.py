@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     secret_key: str = "dev-secret-change-me-in-production"
     algorithm: str = "HS256"
-    access_token_expire_minutes: int = 30
+    access_token_expire_minutes: int = Field(default=30, ge=1, le=1440)
     environment: str = "local"
     log_level: str = "INFO"
     max_concurrent_requests: int = Field(default=16, ge=1, le=128)
