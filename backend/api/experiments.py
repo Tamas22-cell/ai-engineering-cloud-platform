@@ -172,6 +172,12 @@ async def _staging_evidence(db, run, model):
         "development_model": model.stage == "development",
         "completed_run": run.status == "completed",
         "mae_present": "mae" in metrics,
+        # Optional regression metrics must not contradict readiness when present.
+        "reported_metrics_valid": len(metrics) == len(latest),
+        "r2_upper_bound_valid": "r2" not in metrics or metrics["r2"] <= 1,
+        "error_metrics_consistent": ("mae" not in metrics or "rmse" not in metrics
+                                     or metrics["rmse"] >= metrics["mae"]
+                                     or abs(metrics["rmse"] - metrics["mae"]) <= 1e-12 * max(metrics["mae"], metrics["rmse"])),
         "dataset_version_present": bool(run.dataset_version and run.dataset_version.strip()),
         "git_commit_present": bool(run.git_commit_sha and re.fullmatch(r"[0-9a-fA-F]{40}", run.git_commit_sha)),
     }
