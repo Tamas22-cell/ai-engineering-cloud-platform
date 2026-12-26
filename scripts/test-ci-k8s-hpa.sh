@@ -233,8 +233,38 @@ fi
 # Keep the real dual-metric HPA and its production resource requests unchanged.
 # Allocate and touch 512 MiB of anonymous memory in a persistent Python
 # process, slowly enough to avoid a CPU-driven scaling event.
-memory_pod="$(k get pods -l app=ai-engineering-api -o jsonpath='{.items[0].metadata.name}')"
-k exec "$memory_pod" -- touch /tmp/memory-up
+# Deployment/HPA replica counts can settle before terminating pods disappear.
+# Wait for exactly one live Ready pod before starting the memory drill.
+memory_pod=""
+for attempt in $(seq 1 36); do
+  k get pods -l app=ai-engineering-api -o json > "$work/memory-pods.json"
+  if candidate="$("$python" - "$work/memory-pods.json" <<'PY'
+import json, sys
+
+pods = json.load(open(sys.argv[1]))["items"]
+if len(pods) != 1:
+    sys.exit(1)
+pod = pods[0]
+meta = pod["metadata"]
+status = pod.get("status", {})
+if (meta.get("deletionTimestamp") or status.get("phase") != "Running"
+    or not any(c["type"] == "Ready" and c["status"] == "True"
+               for c in status.get("conditions", []))):
+    sys.exit(1)
+print(meta["name"])
+PY
+  )"; then
+    if k exec "$candidate" -- touch /tmp/memory-up; then
+      memory_pod="$candidate"
+      break
+    fi
+  fi
+  sleep 5
+done
+if [[ -z "$memory_pod" ]]; then
+  k get pods -o wide
+  echo "No settled Ready pod available for memory load" >&2; exit 1
+fi
 memory_start="$(date +%s)"
 memory_scaled=false
 for attempt in $(seq 1 60); do
