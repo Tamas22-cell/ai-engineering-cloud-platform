@@ -7,7 +7,7 @@ class PIIDetector:
         "PHONE": r"(?<!\w)\+?\d(?:[ -]?\d){8,14}(?!\w)",
         "IP_ADDRESS": r"\b(?:\d{1,3}\.){3}\d{1,3}\b",
         "CREDIT_CARD": r"\b(?:\d[ -]?){12,18}\d\b",
-        "API_KEY": r"\b(?:sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{36})\b",
+        "API_KEY": r"\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{20,})\b",
     }
 
     def detect(self, text: str) -> list:
