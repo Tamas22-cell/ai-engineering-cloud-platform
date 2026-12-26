@@ -34,6 +34,12 @@ class BodyLimitMiddleware:
             await JSONResponse({"detail": detail}, status_code=status)(scope, receive, send)
 
         lengths = [value for name, value in scope.get("headers", []) if name.lower() == b"content-length"]
+        transfer_encodings = [value for name, value in scope.get("headers", [])
+                              if name.lower() == b"transfer-encoding"]
+        # The ASGI server may already have rejected ambiguous wire framing.
+        # Fail closed if conflicting framing headers reach the application.
+        if lengths and transfer_encodings:
+            return await reject(400, "Conflicting request framing")
         declared = None
         if lengths:
             raw = lengths[0]
