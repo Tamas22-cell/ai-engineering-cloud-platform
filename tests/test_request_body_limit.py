@@ -134,3 +134,22 @@ async def test_root_path_prefix_does_not_grant_upload_budget(monkeypatch):
     status, received = await exercise([body(b"12345")], path="/backend-other/rag/upload", root_path="/backend")
     assert status == 413
     assert not received
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("headers", [
+    [(b"content-length", b"1"), (b"transfer-encoding", b"chunked")],
+    [(b"Content-Length", b"1"), (b"Transfer-Encoding", b"chunked")],
+])
+async def test_conflicting_framing_rejected_before_endpoint(headers):
+    status, received = await exercise([body(b"a")], headers=headers)
+    assert status == 400
+    assert not received
+
+
+@pytest.mark.asyncio
+async def test_chunked_body_without_content_length_remains_supported():
+    status, received = await exercise([body(b"a", True), body(b"b")],
+                                      headers=[(b"transfer-encoding", b"chunked")])
+    assert status == 200
+    assert received == [body(b"ab")]
