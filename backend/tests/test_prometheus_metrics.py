@@ -113,3 +113,24 @@ def test_query_timing_does_not_expose_sql_or_parameters(monkeypatch):
     assert "ai_cloud_db_query_duration_seconds_count" in result.text
     assert "private-query-marker" not in result.text
     assert "private-param-marker" not in result.text
+
+
+def test_duplicate_scrape_credentials_rejected_before_collection(monkeypatch):
+    from unittest.mock import Mock
+    from core import prometheus_metrics as metrics
+    monkeypatch.setenv("PROMETHEUS_TOKEN", "fixture-token")
+    collect = Mock(side_effect=AssertionError("Unauthorized scrape must not collect metrics"))
+    monkeypatch.setattr(metrics, "generate_latest", collect)
+    for second in ("Bearer fixture-token", "Bearer other-token"):
+        response = client.get("/metrics", headers=[("Authorization", "Bearer fixture-token"), ("Authorization", second)])
+        assert response.status_code == 404
+        assert response.headers["cache-control"] == "no-store"
+    collect.assert_not_called()
+
+
+def test_scrape_responses_are_not_cacheable(monkeypatch):
+    monkeypatch.setenv("PROMETHEUS_TOKEN", "fixture-token")
+    for token, status in (("fixture-token", 200), ("incorrect", 404)):
+        response = client.get("/metrics", headers={"Authorization": "Bearer " + token})
+        assert response.status_code == status
+        assert response.headers["cache-control"] == "no-store"

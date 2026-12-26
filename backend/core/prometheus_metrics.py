@@ -91,14 +91,14 @@ router = APIRouter()
 @router.get("/metrics", include_in_schema=False)
 async def metrics(request: Request):
     token = os.getenv("PROMETHEUS_TOKEN", "")
-    supplied = request.headers.get("Authorization", "")
+    supplied = request.headers.getlist("Authorization")
 
-    if not token or not secrets.compare_digest(
-        supplied.encode(), f"Bearer {token}".encode()
+    if not token or len(supplied) != 1 or not secrets.compare_digest(
+        supplied[0].encode(), f"Bearer {token}".encode()
     ):
-        raise HTTPException(status_code=404)
+        raise HTTPException(status_code=404, headers={"Cache-Control": "no-store"})
 
     return Response(
         content=generate_latest(),
-        headers={"Content-Type": CONTENT_TYPE_LATEST},
+        headers={"Content-Type": CONTENT_TYPE_LATEST, "Cache-Control": "no-store"},
     )
