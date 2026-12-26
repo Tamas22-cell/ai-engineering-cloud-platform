@@ -67,3 +67,21 @@ def test_scan_offsets_still_refer_to_original_input():
     result = PIIDetector().scan(text)
     observed = {item["type"]: text[item["start"]:item["end"]] for item in result["findings"]}
     assert observed == {"EMAIL": "test@example.com", "IP_ADDRESS": "192.168.1.1"}
+
+
+def test_additional_github_credential_families_are_redacted():
+    detector = PIIDetector()
+    for prefix in ("ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"):
+        fixture = prefix + "x" * 36
+        result = detector.scan("Credential: " + fixture + ".")
+        assert result["safe"] is False
+        assert result["anonymized_text"] == "Credential: [API_KEY_REDACTED]."
+        assert fixture not in repr(result)
+
+
+def test_github_credential_redacted_in_secure_logging(caplog):
+    fixture = "github_pat_" + "x" * 36
+    with caplog.at_level(logging.INFO):
+        SecureLogger().info("Credential: " + fixture)
+    assert fixture not in caplog.text
+    assert "[API_KEY_REDACTED]" in caplog.text
