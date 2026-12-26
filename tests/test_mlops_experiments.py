@@ -120,3 +120,30 @@ async def test_promotion_rejects_stale_valid_mae():
     assert model.stage == "development"
     db.commit.assert_not_awaited()
     db.add.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("extra", [
+    [("rmse", -1)], [("rmse", float("inf"))], [("r2", float("nan"))],
+    [("r2", 1.01)], [("rmse", 0.05)], [("rmse", 0.2), ("RMSE", -1)],
+])
+async def test_invalid_optional_metrics_block_preview_and_promotion(extra):
+    db, run, model, experiment, rows = staging_fixture([("mae", 0.1)] + extra)
+    preview = await staging_readiness(RUN_ID, db=db)
+    assert preview["ready_for_staging_review"] is False
+    db.get.side_effect = [run, experiment]
+    db.execute.side_effect = [Mock(scalar_one_or_none=Mock(return_value=model)), rows]
+    with pytest.raises(HTTPException) as exc:
+        await promote_run_to_staging(RUN_ID, user=SimpleNamespace(id="admin"), db=db)
+    assert exc.value.status_code == 409
+    assert model.stage == "development"
+    db.commit.assert_not_awaited()
+    db.add.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("extra", [[("rmse", 0.1), ("r2", 1)], [("rmse", 0.2), ("r2", -2)]])
+async def test_consistent_optional_metrics_allow_staging_review(extra):
+    db, run, model, _, _ = staging_fixture([("mae", 0.1)] + extra)
+    _, checks = await _staging_evidence(db, run, model)
+    assert all(checks.values())
