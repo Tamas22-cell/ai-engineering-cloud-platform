@@ -261,7 +261,7 @@ Alembic revision `f193ac7e042b` adopts the four existing agent persistence table
 
 ### Manual release evidence runbook
 
-1. Freeze the intended main SHA. CI, Secret Scanning and Kubernetes Runtime Validation run on main pushes. Run Kubernetes Rollback Validation, Disaster Recovery Validation and Backend Container Runtime manually on main if matching evidence is absent. A scheduled run may count only when its SHA matches the intended release.
+1. Freeze the intended main SHA. CI and Secret Scanning run on main pushes. Kubernetes Runtime Validation runs on relevant changes and nightly at 02:15 UTC. Run Kubernetes Runtime Validation, Kubernetes Rollback Validation, Disaster Recovery Validation and Backend Container Runtime manually on main if matching evidence is absent. A scheduled run may count only when its SHA matches the intended release.
 2. Wait for all six workflows to complete successfully on that same SHA. Do not substitute PR results or evidence from an older commit.
 3. Dispatch Release Gate on main. The hardened verifier checks the newest eligible run for each workflow, all twelve required jobs, and the actual scanning/recovery exercise steps where specified. It rejects missing, skipped, pending, failed, duplicate or incomplete evidence. If an attempt omits jobs after a partial rerun, rerun the entire workflow.
 4. Save the JSON report and the linked run IDs. The report is a timestamped automated evidence snapshot, not an immutable attestation or production approval. A changed main SHA requires fresh evidence. See [Actions](https://github.com/Tamas22-cell/ai-engineering-cloud-platform/actions).
