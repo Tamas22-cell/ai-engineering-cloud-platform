@@ -60,3 +60,15 @@ def test_production_rejects_obviously_weak_keys_without_exposing_input(secret):
 def test_local_development_secret_remains_compatible():
     settings = Settings(_env_file=None, environment="local", secret_key="dev-secret-change-me")
     assert settings.environment == "local"
+
+
+@pytest.mark.parametrize("minutes", [0, -1, 1441, 1000000000])
+def test_access_token_lifetime_rejects_out_of_range_values(minutes):
+    with pytest.raises(ValidationError, match="access_token_expire_minutes"):
+        Settings(_env_file=None, access_token_expire_minutes=minutes)
+
+
+@pytest.mark.parametrize("minutes", [1, 30, 1440])
+def test_access_token_lifetime_accepts_bounded_values(minutes):
+    settings = Settings(_env_file=None, access_token_expire_minutes=minutes)
+    assert settings.access_token_expire_minutes == minutes
