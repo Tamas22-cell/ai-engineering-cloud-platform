@@ -172,6 +172,171 @@
       "relevant_passage_ids": [
         "deployment"
       ]
+    },
+    {
+      "question": "Which database is checked by readiness and stores vector embeddings?",
+      "relevant_passage_ids": [
+        "backend",
+        "rag"
+      ]
+    },
+    {
+      "question": "Which language and framework power the API hosted on Render?",
+      "relevant_passage_ids": [
+        "backend",
+        "deployment"
+      ]
+    },
+    {
+      "question": "Which database supports both application storage and vector retrieval?",
+      "relevant_passage_ids": [
+        "rag",
+        "deployment"
+      ]
+    },
+    {
+      "question": "How are private APIs protected and who can promote models?",
+      "relevant_passage_ids": [
+        "security"
+      ]
+    },
+    {
+      "question": "Which blockchain tools provide Bitcoin and Solana information?",
+      "relevant_passage_ids": [
+        "blockchain"
+      ]
+    },
+    {
+      "question": "Which quantum algorithms solve energy estimation and Max-Cut?",
+      "relevant_passage_ids": [
+        "quantum"
+      ]
+    },
+    {
+      "question": "Which service provides caching and which stores application data?",
+      "relevant_passage_ids": [
+        "deployment"
+      ]
+    },
+    {
+      "question": "How do PostgreSQL readiness and pgvector retrieval relate?",
+      "relevant_passage_ids": [
+        "backend",
+        "rag"
+      ]
+    },
+    {
+      "question": "Which hosting service runs the API that exposes readiness checks?",
+      "relevant_passage_ids": [
+        "backend",
+        "deployment"
+      ]
+    },
+    {
+      "question": "Which components provide quantum optimization and blockchain data?",
+      "relevant_passage_ids": [
+        "quantum",
+        "blockchain"
+      ]
+    },
+    {
+      "question": "What storage technology supports semantic PDF retrieval?",
+      "relevant_passage_ids": [
+        "rag"
+      ]
+    },
+    {
+      "question": "What does the readiness endpoint verify?",
+      "relevant_passage_ids": [
+        "backend"
+      ]
+    },
+    {
+      "question": "How are private API requests authenticated?",
+      "relevant_passage_ids": [
+        "security"
+      ]
+    },
+    {
+      "question": "What permissions distinguish viewers from developers?",
+      "relevant_passage_ids": [
+        "security"
+      ]
+    },
+    {
+      "question": "Which algorithm estimates quantum ground-state energy?",
+      "relevant_passage_ids": [
+        "quantum"
+      ]
+    },
+    {
+      "question": "How is the QAOA result validated classically?",
+      "relevant_passage_ids": [
+        "quantum"
+      ]
+    },
+    {
+      "question": "What Bitcoin information can the MCP server retrieve?",
+      "relevant_passage_ids": [
+        "blockchain"
+      ]
+    },
+    {
+      "question": "What Solana information can the MCP server retrieve?",
+      "relevant_passage_ids": [
+        "blockchain"
+      ]
+    },
+    {
+      "question": "Does the blockchain MCP server support write operations?",
+      "relevant_passage_ids": [
+        "blockchain"
+      ]
+    },
+    {
+      "question": "Which similarity method is used for vector retrieval?",
+      "relevant_passage_ids": [
+        "rag"
+      ]
+    },
+    {
+      "question": "How are PDF documents prepared for vector search?",
+      "relevant_passage_ids": [
+        "rag"
+      ]
+    },
+    {
+      "question": "Which infrastructure components support persistent and temporary state?",
+      "relevant_passage_ids": [
+        "deployment"
+      ]
+    },
+    {
+      "question": "Which service hosts the API protected by JWT?",
+      "relevant_passage_ids": [
+        "deployment",
+        "security"
+      ]
+    },
+    {
+      "question": "Which database supports readiness checks and application persistence?",
+      "relevant_passage_ids": [
+        "backend",
+        "deployment"
+      ]
+    },
+    {
+      "question": "Which roles can modify model records and promote models?",
+      "relevant_passage_ids": [
+        "security"
+      ]
+    },
+    {
+      "question": "How do vector retrieval and API authentication support private RAG?",
+      "relevant_passage_ids": [
+        "rag",
+        "security"
+      ]
     }
   ]
 }
