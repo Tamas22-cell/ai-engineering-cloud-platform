@@ -383,3 +383,15 @@ jobs:
           name: ai-quality-results
           path: ai-quality-results.xml
           if-no-files-found: warn
+
+  windows-dev-preflight:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Validate Windows PowerShell 5.1 preflight guards
+        shell: powershell
+        run: ./scripts/test-start-dev.ps1

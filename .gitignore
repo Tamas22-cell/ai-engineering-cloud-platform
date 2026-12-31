@@ -68,3 +68,9 @@ logs/
 *.agekey
 age-identity*.txt
 .age-backup-*/
+
+# Local Python 3.12 environment and generated benchmark artifacts
+/.venv312/
+/backend/ragas_benchmark_*.json
+/backend/rag_retrieval_*.json
+/backend/ragas_report_*.json

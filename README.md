@@ -30,6 +30,10 @@ For a quick technical review, start with the live demo and the evidence below.
 3. **Explore the architecture** in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 4. **For authenticated workflows**, sign in to use the Agent and private RAG modules. Current service checks are available from the DevOps panel.
 
+## Windows local development preflight
+
+Run `./scripts/start-dev.ps1` from Windows PowerShell to check the existing Python 3.12 environment, dependencies and local Ollama models. Use `-Install` only for an intentional dependency installation. Use `-PrepareRag` to explicitly generate benchmark outputs; existing outputs are not overwritten. Keep optional RAGAS dependencies in a separate environment to avoid changing backend pins. The local benchmark timeout is 180 seconds; the server default remains 45 seconds. No Docker services or model downloads are started by this script.
+
 ## Engineering Documentation
 
 | Document | Description |
