@@ -74,3 +74,5 @@ age-identity*.txt
 /backend/ragas_benchmark_*.json
 /backend/rag_retrieval_*.json
 /backend/ragas_report_*.json
+/backend/ragas_progress_*.json
+/backend/ragas-progress*.json
