@@ -31,6 +31,9 @@ try {
         $refused = $true
     }
     if (-not $refused) { throw 'Missing dependencies were not rejected.' }
+    # The intentionally failing native probe leaves LASTEXITCODE=1.
+    # GitHub's powershell wrapper propagates it even after a successful assertion.
+    $global:LASTEXITCODE = 0
     Write-Output 'WINDOWS DEV PREFLIGHT GUARDS: PASS'
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
