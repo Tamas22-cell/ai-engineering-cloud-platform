@@ -18,7 +18,18 @@ try {
         & $python -m pip install -r backend/requirements.txt
         if ($LASTEXITCODE -ne 0) { throw 'Backend dependency installation failed.' }
     }
-    & $python -c 'import numpy, pydantic_settings, httpx, asyncpg'
+    # Python reports missing imports on stderr; Windows PowerShell 5.1 can turn
+    # native stderr into a terminating error before LASTEXITCODE is checked.
+    # Catch the import failure inside Python and emit diagnostics on stdout.
+    $importProbe = @'
+import sys
+try:
+    import numpy, pydantic_settings, httpx, asyncpg
+except Exception as exc:
+    print("Dependency import failed: " + type(exc).__name__)
+    sys.exit(1)
+'@
+    & $python -c $importProbe
     if ($LASTEXITCODE -ne 0) { throw 'Backend dependencies missing. Run with -Install.' }
     & $python -m pip check
     if ($LASTEXITCODE -ne 0) { throw 'Dependency conflicts detected. Use a separate environment for optional evaluators.' }
