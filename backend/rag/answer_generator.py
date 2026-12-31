@@ -81,7 +81,7 @@ class RAGAnswerGenerator:
 
             if self.provider == "ollama":
                 try:
-                    async with httpx.AsyncClient(timeout=45.0) as client:
+                    async with httpx.AsyncClient(timeout=settings.rag_ollama_timeout) as client:
                         response = await client.post(
                             f"{settings.ollama_base_url.rstrip('/')}/api/chat",
                             json={
