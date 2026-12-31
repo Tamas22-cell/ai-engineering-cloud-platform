@@ -337,3 +337,31 @@ The disposable encrypted PostgreSQL fixture now measures a conservative elapsed 
 ## Engineering handoff — 2026-12-23
 
 The eight-point engineering workstream is documented in [RC_ENGINEERING_HANDOFF.md](RC_ENGINEERING_HANDOFF.md). The seven implementation PRs #210–#216 are merged; the eighth item is this documentation reconciliation. The automated release gate is defined in [RELEASE_GATE_V2.md](RELEASE_GATE_V2.md). All 18 outstanding operational checks and both release decisions above remain open; historical local and disposable CI results are not production certification. The release candidate remains the release status until exact-main evidence and separate operational approval are recorded.
+
+
+## Year-end engineering and operational evidence — 2026-12-31
+
+Evidence candidate: `ce9e770c121ecc7818f7345fb4c53610da65327e`. This is a dated snapshot, not evidence for later commits.
+
+- PRs [#243](https://github.com/Tamas22-cell/ai-engineering-cloud-platform/pull/243)–[#246](https://github.com/Tamas22-cell/ai-engineering-cloud-platform/pull/246) merged: Windows backup scheduler compatibility, Python 3.12/Ollama bootstrap, resumable local RAGAS evaluation, and expanded release policy.
+- [Release Gate run 53001508018](https://github.com/Tamas22-cell/ai-engineering-cloud-platform/actions/runs/53001508018): successful policy tests and verification of six workflows and fourteen required jobs on the candidate SHA.
+- Vercel production deployment was observed READY, with Git source matching the candidate SHA.
+- [Production smoke run 53001980413](https://github.com/Tamas22-cell/ai-engineering-cloud-platform/actions/runs/53001980413): public backend liveness, database readiness, Redis integration, anonymous metrics rejection and frontend security header checks passed. This is not a full security audit or production load test.
+
+### Local RAGAS measurement
+
+Project owner terminal output reported status COMPLETED, 50/50 samples, using the local Ollama judge `qwen2.5:7b` on the RTX 3060 workstation. Comparison with the existing configured thresholds:
+
+| Metric | Reported value | Configured minimum | Comparison |
+|---|---:|---:|---|
+| Faithfulness | 0.883 | 0.85 | PASS |
+| Context precision | 0.6333333332768334 | 0.75 | FAIL |
+| Context recall | 0.725 | 0.80 | FAIL |
+
+The complete local report, retrieval rankings, benchmark input, checkpoint and evaluator version were not independently inspected or uploaded. The combined offline quality gate and regression comparison were not executed as part of this evidence entry. No retrieval score is inferred from older measurements. Two reported generative metrics are below policy, so the quality gate cannot be represented as passing. Do not lower thresholds to obtain a pass. Expanded generative measurement is owner-reported complete; full evidence validation, retrieval improvement and threshold calibration remain outstanding.
+
+### Remaining operational work
+
+The local Git HEAD was synchronized to the candidate, but `scripts/register-local-backup-schedule.ps1` repeatedly disappeared after restoration. The cause was not established; Defender checks showed no matching detection. Keep security software enabled and investigate the other installed security products before restoring or executing the file. The repository copy remains available. A manual local backup was reported successful; actual scheduled execution, encrypted off-site backup and production recovery remain unverified.
+
+The operational checklist remains applicable, including external alerts, security assessment and penetration testing, production load and recovery, target-environment runtime verification, quality evidence and trusted promotion, independent documentation review and production backup/recovery. The historical 14-job PASS does not authorize a stable production release. Status remains RELEASE CANDIDATE.
