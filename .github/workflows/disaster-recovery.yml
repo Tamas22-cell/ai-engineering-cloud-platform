@@ -79,3 +79,19 @@ jobs:
             disaster-recovery-results.json
             recovery-objectives-results.json
           retention-days: 30
+
+  windows-scheduler-validation:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Validate Windows PowerShell 5.1 scheduler preview and guards
+        shell: powershell
+        run: ./scripts/test-backup-schedule.ps1
+      - name: Parse backup runner under Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'scripts/run-local-backup.ps1'), [ref]$tokens, [ref]$errors)
+          if ($errors.Count -ne 0) { throw 'Backup runner syntax invalid.' }

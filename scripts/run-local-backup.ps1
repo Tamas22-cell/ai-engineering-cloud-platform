@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+#Requires -Version 5.1
 # Explicitly opted-in local backup job; never provisions a scheduler or remote storage.
 [CmdletBinding()]
 param(
@@ -9,16 +9,26 @@ param(
     [switch]$VerifyRestore
 )
 $ErrorActionPreference = 'Stop'
+function Test-AbsoluteBackupPath([string]$Path) {
+    if ($PSVersionTable.PSVersion.Major -ge 7) { return [IO.Path]::IsPathFullyQualified($Path) }
+    return ($Path -match '^[A-Za-z]:[\\/]' -and $Path -notmatch '[\r\n]')
+}
+function Test-Within([string]$Child, [string]$Parent) {
+    if ($PSVersionTable.PSVersion.Major -ge 7) {
+        $relative = [IO.Path]::GetRelativePath([IO.Path]::GetFullPath($Parent), [IO.Path]::GetFullPath($Child))
+        return (-not [IO.Path]::IsPathRooted($relative) -and $relative -ne '..' -and -not $relative.StartsWith('..' + [IO.Path]::DirectorySeparatorChar))
+    }
+    $childFull = [IO.Path]::GetFullPath($Child).TrimEnd([char[]]'\/')
+    $parentFull = [IO.Path]::GetFullPath($Parent).TrimEnd([char[]]'\/')
+    return ($childFull.Equals($parentFull, [StringComparison]::OrdinalIgnoreCase) -or $childFull.StartsWith($parentFull + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase))
+}
+
 if (-not $ConfirmLocalBackup) { throw 'Refusing backup without -ConfirmLocalBackup.' }
-if (-not $BackupDirectory -or -not [IO.Path]::IsPathFullyQualified($BackupDirectory)) {
+if (-not $BackupDirectory -or -not (Test-AbsoluteBackupPath $BackupDirectory)) {
     throw 'Provide an absolute BackupDirectory on a trusted local encrypted volume.'
 }
 $root = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 $directory = [IO.Path]::GetFullPath($BackupDirectory)
-function Test-Within([string]$Child, [string]$Parent) {
-    $relative = [IO.Path]::GetRelativePath([IO.Path]::GetFullPath($Parent), [IO.Path]::GetFullPath($Child))
-    return (-not [IO.Path]::IsPathRooted($relative) -and $relative -ne '..' -and -not $relative.StartsWith('..' + [IO.Path]::DirectorySeparatorChar))
-}
 foreach ($forbidden in @($root, $env:OneDrive, $env:OneDriveConsumer, $env:OneDriveCommercial)) {
     if ($forbidden -and (Test-Within $directory $forbidden)) {
         throw 'BackupDirectory must be outside the repository and known OneDrive directories.'
@@ -86,7 +96,11 @@ try {
     $report.completed_at = [DateTime]::UtcNow.ToString('o')
     try {
         $report | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $tempReport -Encoding utf8
-        [IO.File]::Move($tempReport, $reportPath, $true)
+        if ([IO.File]::Exists($reportPath)) {
+            [IO.File]::Replace($tempReport, $reportPath, $null)
+        } else {
+            [IO.File]::Move($tempReport, $reportPath)
+        }
     } finally {
         Remove-Item -LiteralPath $tempReport -ErrorAction SilentlyContinue
         $env:COMPOSE_FILE = $oldFile
