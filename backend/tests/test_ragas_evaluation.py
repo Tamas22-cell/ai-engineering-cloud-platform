@@ -167,3 +167,55 @@ def test_judge_exception_does_not_return_partial_report():
             "faithfulness": (CountingJudge(), ("response",)),
             "context_precision": (FailingJudge(), ("retrieved_contexts",)),
         }))
+
+
+def test_resume_skips_completed_rows_and_keeps_aggregate():
+    rows = [sample_row("first"), sample_row("second")]
+    judge = CountingJudge(0.75)
+    saved = [{"user_input": "first", "metrics": {"faithfulness": 0.25}}]
+    progress = []
+    report = asyncio.run(score_rows(rows, {"faithfulness": (judge, ("response",))},
+                                    saved=saved, on_row=lambda r: progress.append(len(r))))
+    assert judge.calls == 1
+    assert progress == [2]
+    assert report["sample_count"] == 2
+    assert report["metrics"] == {"faithfulness": 0.5}
+
+
+@pytest.mark.parametrize("saved", [
+    [{"user_input": "wrong", "metrics": {"faithfulness": 0.5}}],
+    [{"user_input": "first", "metrics": {"other": 0.5}}],
+    [{"user_input": "first", "metrics": {"faithfulness": True}}],
+    [{"user_input": "first", "metrics": {"faithfulness": 1.5}}],
+    [{"user_input": "first", "metrics": {"faithfulness": float("nan")}}],
+    [{"user_input": "first", "metrics": {"faithfulness": 0.5}}] * 2,
+])
+def test_bad_checkpoint_is_rejected_before_judge_calls(saved):
+    judge = CountingJudge()
+    with pytest.raises(ValueError):
+        asyncio.run(score_rows([sample_row("first")],
+                               {"faithfulness": (judge, ("response",))}, saved=saved))
+    assert judge.calls == 0
+
+
+def test_progress_only_after_complete_row():
+    class FailingJudge:
+        async def ascore(self, **kwargs):
+            raise RuntimeError("fixture")
+
+    progress = []
+    with pytest.raises(RuntimeError):
+        asyncio.run(score_rows([sample_row()], {
+            "faithfulness": (CountingJudge(), ("response",)),
+            "context_precision": (FailingJudge(), ("response",)),
+        }, on_row=lambda r: progress.append(len(r))))
+    assert progress == []
+
+
+def test_checkpoint_cannot_overwrite_input(cli_files):
+    input_path, _, argv = cli_files
+    original = input_path.read_bytes()
+    argv.extend(["--checkpoint", str(input_path)])
+    with pytest.raises(SystemExit):
+        asyncio.run(evaluate_ragas.main())
+    assert input_path.read_bytes() == original
