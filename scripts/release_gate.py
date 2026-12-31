@@ -15,6 +15,7 @@ REQUIRED = {
             "Exercise actual Prometheus alert firing and resolved delivery",
             "Exercise PostgreSQL backup and isolated restore",
         ),
+        "windows-dev-preflight": ("Validate Windows PowerShell 5.1 preflight guards",),
         "kubernetes-validation": (), "terraform-validation": (),
         "security-audit": (), "ai-quality-validation": (),
     },
@@ -31,6 +32,10 @@ REQUIRED = {
             "Validate off-site upload boundary (offline)",
             "Validate backup scheduler preview",
             "Validate backup and restore",
+        ),
+        "windows-scheduler-validation": (
+            "Validate Windows PowerShell 5.1 scheduler preview and guards",
+            "Parse backup runner under Windows PowerShell 5.1",
         ),
     },
     "backend-container-runtime.yml": {

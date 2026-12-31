@@ -60,8 +60,8 @@ class ReleaseGateTests(unittest.TestCase):
             "kubernetes-rollback.yml", "disaster-recovery.yml",
             "backend-container-runtime.yml",
         })
-        self.assertEqual(len(REQUIRED["ci.yml"]), 7)
-        self.assertEqual(sum(map(len, REQUIRED.values())), 12)
+        self.assertEqual(len(REQUIRED["ci.yml"]), 8)
+        self.assertEqual(sum(map(len, REQUIRED.values())), 14)
 
     def test_expanded_required_steps_fail_closed(self):
         for workflow, name, expected_steps in [
@@ -70,6 +70,10 @@ class ReleaseGateTests(unittest.TestCase):
             ("disaster-recovery.yml", "backup-restore-validation",
              ("Validate encrypted archive round-trip", "Validate off-site upload boundary (offline)",
               "Validate backup scheduler preview", "Validate backup and restore")),
+            ("ci.yml", "windows-dev-preflight", ("Validate Windows PowerShell 5.1 preflight guards",)),
+            ("disaster-recovery.yml", "windows-scheduler-validation",
+             ("Validate Windows PowerShell 5.1 scheduler preview and guards",
+              "Parse backup runner under Windows PowerShell 5.1")),
             ("ci.yml", "backend", ("Exercise real MLOps training and model lifecycle",)),
             ("ci.yml", "docker-compose-validation",
              ("Exercise actual production Compose database authentication",
