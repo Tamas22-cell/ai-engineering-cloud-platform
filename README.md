@@ -235,7 +235,15 @@ In a separate Python environment install `backend/requirements-ragas.txt` and co
 python evaluate_ragas.py ragas-input.json --model gpt-4.1-mini --output ragas-report.json --allow-provider-transfer
 ```
 
-The judge sends public benchmark text to OpenAI and may incur costs. Never use private PDF content. Import the report in RAG → Ragas Evaluation Lab. The panel validates scores and aggregate consistency; it does not verify provenance or persist data. Real-provider scores remain unverified until an actual run succeeds.
+For local Ollama evaluation, use a separate RAGAS environment and run:
+
+```powershell
+python evaluate_ragas.py ragas-input.json --model qwen2.5:7b --provider ollama --output ragas-report.json --checkpoint ragas-progress.json
+```
+
+If interrupted, repeat the same command with `--resume`. Each completed question is saved atomically, and progress is printed as completed/total. The checkpoint must be separate from input and output; resume only from your own trusted checkpoint, with the same model weights and no concurrent writers. Input, dataset, evaluator code, judge name, engine version, metric names, scores and question order are validated; model weights and checkpoint authenticity are not attested. Only a completed full report is eligible for the quality gate. Do not publish checkpoint files.
+
+The OpenAI judge sends public benchmark text to OpenAI and may incur costs. Never use private PDF content. Import the report in RAG → Ragas Evaluation Lab. The panel validates scores and aggregate consistency; it does not verify provenance or persist data. Real-provider scores remain unverified until an actual run succeeds.
 
 The generation preparation command defaults to configured Ollama providers only; explicit `--allow-provider-transfer` is required for configured non-Ollama providers. Verify the configured Ollama endpoint yourself. Use the exact input and retrieval output from the same run for the offline gate:
 
