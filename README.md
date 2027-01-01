@@ -229,6 +229,8 @@ From the configured backend environment, generate benchmark rows with the existi
 python prepare_ragas_benchmark.py --output ragas-input.json --retrieval-output retrieval-report.json
 ```
 
+For a controlled retrieval-depth experiment, add `--top-k 2` and use distinct output paths (e.g. `ragas-input-k2.json` and `retrieval-report-k2.json`). The default remains the dataset's top-k. Generate new answers from the selected contexts; never truncate an existing RAGAS report and call it a new evaluation. Evaluate the new input with the same judge and run the offline quality gate independently. Different top-k values are experimental comparisons, not compatible baselines for the strict regression gate. Production retrieval configuration and quality thresholds are unchanged.
+
 In a separate Python environment install `backend/requirements-ragas.txt` and configure an OpenAI API key locally. Run from the backend directory:
 
 ```powershell
