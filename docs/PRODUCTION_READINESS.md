@@ -365,3 +365,36 @@ The complete local report, retrieval rankings, benchmark input, checkpoint and e
 The local Git HEAD was synchronized to the candidate, but `scripts/register-local-backup-schedule.ps1` repeatedly disappeared after restoration. The cause was not established; Defender checks showed no matching detection. Keep security software enabled and investigate the other installed security products before restoring or executing the file. The repository copy remains available. A manual local backup was reported successful; actual scheduled execution, encrypted off-site backup and production recovery remain unverified.
 
 The operational checklist remains applicable, including external alerts, security assessment and penetration testing, production load and recovery, target-environment runtime verification, quality evidence and trusted promotion, independent documentation review and production backup/recovery. The historical 14-job PASS does not authorize a stable production release. Status remains RELEASE CANDIDATE.
+
+
+## RAG quality experiments — 2027-01-01
+
+PRs [#248](https://github.com/Tamas22-cell/ai-engineering-cloud-platform/pull/248) and [#249](https://github.com/Tamas22-cell/ai-engineering-cloud-platform/pull/249) are merged. The latter merge commit is `7f8b6c2e1012d633b4244c8bbd89a23fcbb10b75`. CI, Secret Scanning and Backend Container Runtime succeeded on each PR head. These are PR checks, not a fresh exact-main release gate.
+
+The project owner ran three local 50-question public benchmark configurations, using Ollama nomic-embed-text embeddings, qwen2.5:7b generation and judge, RAGAS 0.4.4. The owner supplied combined offline gate output containing validated benchmark summaries for each configuration. The raw local files were not independently inspected or uploaded.
+
+| Metric | Vector k=3 | Vector k=2 | Neural k=3 | Threshold |
+|---|---:|---:|---:|---:|
+| Retrieval recall | 1.0 | 0.98 | 1.0 | 0.80 |
+| MRR | 0.99 | 0.99 | 0.99 | 0.70 |
+| Faithfulness | 0.883 | 0.886 | 0.881667 | 0.85 |
+| Context precision | 0.633333 | 0.61 | 0.59 | 0.75 |
+| Context recall | 0.725 | 0.736333 | 0.758333 | 0.80 |
+
+Each configuration meets three of five thresholds. All three report regression NOT_EVALUATED. Neural mode uses the optional local CPU CrossEncoder cross-encoder/ms-marco-MiniLM-L6-v2, downloaded snapshot `233902d25c440f23af6f7d6e94d2946bac0bee0a`; model weights were not independently verified. Its candidate pool is cosine-based, not the production hybrid SQL retrieval pool. No production settings, thresholds or promotion policy changed.
+
+Owner-reported input SHA-256:
+- Vector k=3: `7f6e78ae9b1e9174897871e10ceb0c9e74e641c2dc37d91f7b4f3eacf85f5d9d`.
+- Vector k=2: `374cf4da843b04bbfe8491837362f469d419a2d2b8c1ba91af4fa079410cac23`.
+- Neural k=3: `39ad74bcbe51b8667ddd2b23f5161442776183be6d3a46fb06d15fa085ab5378`.
+
+### Targeted judge reliability observation
+
+For the neural benchmark question "Which quantum algorithm solves the Max-Cut problem?", the first retrieved passage exactly matches the reference and explicitly identifies QAOA; the generated answer correctly identifies QAOA. Two other retrieved passages concern unrelated backend and blockchain topics. The owner repeated the RAGAS ContextPrecision metric on this unchanged row with the same local client and two judges:
+
+- qwen2.5:7b: 0.0 (also 0.0 in the original neural report).
+- qwen3:8b: 0.9999999999.
+
+The first relevant passage being ranked first makes the latter result consistent with average precision for this example. This establishes a concrete judge disagreement and an apparent false-negative relevance judgment in the former configuration. It does not establish aggregate judge accuracy, repeatability, or a full benchmark pass. A future judge comparison should use identical frozen inputs, multiple independently labeled examples and predeclared criteria; changing judge identity is not a compatible strict regression comparison. Do not select a judge solely because it raises aggregate scores.
+
+Decision: pause additional full benchmark runs for now. AI Quality remains partial; the quality thresholds, trusted promotion restrictions, operational audit and release approval remain unchanged. Prioritize backup scheduling and encrypted off-site recovery evidence. The historical December 31 release gate does not certify the newer main commits.
