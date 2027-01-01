@@ -46,8 +46,13 @@ def transform(source, destination, *, recipient=None, identity=None):
     else:
         if source.suffix != ".dump" or not destination.name.endswith(".dump.age"):
             raise ValueError("Expected .dump input and .dump.age output")
-        if not re.fullmatch(r"age1[023456789acdefghjklmnpqrstuvwxyz]{58}", recipient):
-            raise ValueError("Expected native age X25519 public recipient")
+        # Native age recipients only: legacy X25519 or hybrid ML-KEM-768/X25519.
+        # age itself verifies the Bech32 checksum and public key encoding.
+        if not re.fullmatch(
+            r"(?:age1[023456789acdefghjklmnpqrstuvwxyz]{58}|age1pq1[023456789acdefghjklmnpqrstuvwxyz]{1952})",
+            recipient,
+        ):
+            raise ValueError("Expected native age X25519 or hybrid post-quantum public recipient")
     verified(source)
     if not destination.parent.is_dir():
         raise ValueError("Existing destination directory required")
