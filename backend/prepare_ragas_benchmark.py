@@ -12,6 +12,7 @@ async def main():
     parser.add_argument("--retrieval-output", required=True, type=Path, help="Save the exact retrieval rankings used for generation")
     parser.add_argument("--allow-provider-transfer", action="store_true", help="Allow configured nonlocal providers for the public benchmark")
     parser.add_argument("--top-k", type=int, help="Override the public benchmark retrieval depth; default is dataset top-k")
+    parser.add_argument("--retrieval-mode", choices=("vector", "neural"), default="vector")
     args = parser.parse_args()
     from core.config import settings
     if not args.allow_provider_transfer and (settings.llm_provider.lower() != "ollama" or settings.embedding_provider.lower() != "ollama"):
@@ -22,7 +23,10 @@ async def main():
     passages = {p["id"]: p["text"] for p in dataset["passages"]}
     if args.top_k is not None and not 1 <= args.top_k <= len(passages):
         parser.error("--top-k must be between 1 and the number of dataset passages")
-    retrieval = await evaluate(args.top_k)
+    if args.retrieval_mode == "neural":
+        retrieval = await evaluate(args.top_k, retrieval_mode="neural")
+    else:
+        retrieval = await evaluate(args.top_k)
     generator = RAGAnswerGenerator()
     rows = []
     for item in retrieval["results"]:
