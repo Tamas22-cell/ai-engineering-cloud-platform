@@ -3,10 +3,12 @@
 import hashlib
 import importlib.util
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("encrypted_backup", Path(__file__).with_name("encrypted-backup.py"))
 backup = importlib.util.module_from_spec(spec)
@@ -39,6 +41,37 @@ class EncryptionTests(unittest.TestCase):
         backup.transform(self.encrypted, self.restored, identity=self.identity)
         self.assertEqual(self.source.read_bytes(), self.restored.read_bytes())
         backup.verified(self.restored)
+
+    def test_hybrid_recipient_reaches_native_age_validation(self):
+        # A shape-only fixture: the real CLI must validate the key checksum.
+        recipient = "age1pq1" + "q" * 1952
+        with patch.object(backup.subprocess, "run", return_value=subprocess.CompletedProcess([], 1)) as run:
+            with self.assertRaisesRegex(ValueError, "age operation failed"):
+                backup.transform(self.source, self.encrypted, recipient=recipient)
+            self.assertEqual(run.call_args.args[0][:3], ["age", "-r", recipient])
+        self.assertFalse(self.encrypted.exists())
+
+    def test_reject_unsupported_recipient_shapes(self):
+        with patch.object(backup.subprocess, "run") as run:
+            for recipient in ("age1pq1" + "q" * 1951, "age1pq1" + "q" * 1953,
+                              "age1pq1" + "b" * 1952, "age1plugin1" + "q" * 1952):
+                with self.subTest(recipient_length=len(recipient)):
+                    with self.assertRaisesRegex(ValueError, "Expected native age"):
+                        backup.transform(self.source, self.encrypted, recipient=recipient)
+            run.assert_not_called()
+
+    def test_real_hybrid_roundtrip_when_supported(self):
+        version = subprocess.check_output(["age", "--version"], text=True).strip()
+        match = re.match(r"v?(\d+)\.(\d+)", version)
+        if not match or tuple(map(int, match.groups())) < (1, 3):
+            self.skipTest("Native hybrid recipients require age 1.3+")
+        identity = self.root / "hybrid.txt"
+        subprocess.run(["age-keygen", "-pq", "-o", str(identity)], check=True, capture_output=True)
+        recipient = subprocess.check_output(["age-keygen", "-y", str(identity)], text=True).strip()
+        self.assertTrue(recipient.startswith("age1pq1"))
+        backup.transform(self.source, self.encrypted, recipient=recipient)
+        backup.transform(self.encrypted, self.restored, identity=identity)
+        self.assertEqual(self.source.read_bytes(), self.restored.read_bytes())
 
     def test_wrong_identity(self):
         self.encrypt()
