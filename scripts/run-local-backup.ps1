@@ -97,7 +97,11 @@ try {
     try {
         $report | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $tempReport -Encoding utf8
         if ([IO.File]::Exists($reportPath)) {
-            [IO.File]::Replace($tempReport, $reportPath, $null)
+            # Windows PowerShell 5.1 can coerce a null string argument to an empty path.
+            # Use an explicit sibling backup path to keep replacement atomic on both runtimes.
+            $previousReport = "$tempReport.previous"
+            [IO.File]::Replace($tempReport, $reportPath, $previousReport)
+            Remove-Item -LiteralPath $previousReport -ErrorAction Stop
         } else {
             [IO.File]::Move($tempReport, $reportPath)
         }
